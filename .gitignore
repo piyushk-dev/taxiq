@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated benchmark data (regenerate with bench/generator.py)
+bench/data/*.jsonl
+
+# Never commit real taxpayer documents. Keep them here, outside git.
+private/
+*.real.json

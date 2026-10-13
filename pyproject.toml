@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taxiq"
+version = "0.1.0"
+description = "Indian income tax as code you can check: an evaluator, a Z3 solver, pre-filing checks and an MCP server."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "TaxIQ team, Group 30" }]
+dependencies = []
+
+[project.optional-dependencies]
+solver = ["z3-solver>=4.12"]
+mcp = ["mcp>=2.0"]
+dev = ["pytest>=8", "z3-solver>=4.12", "mcp>=2.0"]
+
+[project.scripts]
+taxiq = "taxiq.__main__:main"
+taxiq-mcp = "taxiq.mcp_server.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/taxiq"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

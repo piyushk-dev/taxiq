@@ -1,0 +1,23 @@
+{
+  "schema": "taxiq-docs/v0",
+  "note": "Synthetic example from the deck. Not a real person.",
+  "tax_year": "2025-26",
+  "ais": [
+    {"category": "professional_fees", "source": "Acme Labs Pvt Ltd", "amount": 240000, "tds": 24000, "tds_section": "194J"},
+    {"category": "deposit_interest", "source": "STATE BANK OF INDIA", "amount": 18240, "tds": 0, "tds_section": null},
+    {"category": "savings_interest", "source": "STATE BANK OF INDIA", "amount": 3100, "tds": 0, "tds_section": null}
+  ],
+  "form26as": [
+    {"deductor": "Acme Labs Pvt Ltd", "section": "194J", "amount_paid": 240000, "tds": 24000}
+  ],
+  "form16": null,
+  "draft": {
+    "form": "ITR-1",
+    "tds_claimed": 24000,
+    "items": [
+      {"category": "professional_fees", "source": "Acme Labs", "amount": 240000, "document": "self"},
+      {"category": "savings_interest", "source": "SBI Savings A/c", "amount": 3100, "document": "bank certificate"},
+      {"category": "savings_interest", "source": "State Bank of India", "amount": 3100, "document": "AIS"}
+    ]
+  }
+}
