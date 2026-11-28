@@ -475,7 +475,7 @@ def test_spending_forecast_uses_the_part_month_and_says_so():
     assert "October and the first 14 days of November" in a.headline
     assert a.data["months_used"] == 2
     assert 9_000 <= a.data["by_category"]["card"] <= 12_000  # both card bills count
-    assert "rough range" in next(f.note for f in a.figures if f.label == "Likely range")
+    assert a.data["low"] <= a.data["total"] <= a.data["high"]
 
 
 def test_one_off_gift_is_not_income():
@@ -527,3 +527,44 @@ def test_real_return_wording_for_losses_and_short_periods():
 def test_backtest_on_held_out_years():
     inside, runs = forecast.backtest(5)
     assert runs == 21 and inside >= 15  # the 8 in 10 range holds on years the model did not see
+
+
+# ---------- the next-month model ----------
+
+from taxiq_money import next_month  # noqa: E402
+
+THREE = lambda end: [(end[0], end[1] - 2), (end[0], end[1] - 1), end]  # noqa: E731
+
+
+def test_festival_weeks_fall_before_diwali():
+    assert next_month.festival(2026, 10) > next_month.festival(2026, 11) > 0 == next_month.festival(2026, 12)
+    assert len(next_month.features("food", [1.0], [(2026, 1)], (2026, 2), (1.0, 1.0))) == len(next_month.NAMES)
+
+
+def test_model_expects_more_shopping_before_diwali():
+    flat = [8_000.0] * 3
+    october = next_month.predict(next_month.features("shopping", flat, THREE((2025, 9)), (2025, 10), (1.0, 1.0)))[1]
+    march = next_month.predict(next_month.features("shopping", flat, THREE((2026, 2)), (2026, 3), (1.0, 1.0)))[1]
+    assert october > march + 0.1
+
+
+def test_card_bill_follows_last_months_spending():
+    busy = next_month.predict(next_month.features("card", [10_000.0] * 3, THREE((2025, 7)), (2025, 8), (1.2, 1.5)))[1]
+    quiet = next_month.predict(next_month.features("card", [10_000.0] * 3, THREE((2025, 7)), (2025, 8), (0.9, 0.7)))[1]
+    assert busy > 1.2 and quiet < 0.8
+
+
+def test_no_school_fees_the_month_after_april():
+    may = next_month.predict(next_month.features("education", [0.0, 0.0, 30_000.0], THREE((2025, 4)), (2025, 5), (1.0, 1.0)))[1]
+    assert may < 0.2  # a plain average would expect a third of April's fees again
+
+
+def test_model_beat_the_plain_average_in_its_test():
+    ev = next_month._model().EVAL
+    assert ev["model_error"] < ev["average_error"] and 75 <= ev["range_inside"] <= 88
+
+
+def test_spending_forecast_names_the_festival():
+    oct_rows = chr(10).join(line.replace("/10/2026", "/08/2025").replace("/11/2026", "/09/2025") for line in ROWS.splitlines())
+    a = spending.spending_forecast(oct_rows)
+    assert a.data["festival"] > 0 and any(f.startswith("Diwali is on 20 October") for f in a.facts)
