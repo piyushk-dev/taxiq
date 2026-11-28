@@ -42,6 +42,8 @@ export interface Tab {
   submit?: string;
   /** An urgent line shown above the form, with a link. */
   notice?: { text: string; href: string; link: string };
+  /** The boxes say what happened, such as a hospital bill. The first change clears every sample box. */
+  facts?: boolean;
 }
 
 export interface Situation {
@@ -69,8 +71,8 @@ const SHARES: FieldSpec = {
 
 const OUTLOOK: FieldSpec = {
   type: "select", label: "Share returns from here on", value: "slower",
-  options: [["same", "Like 2000–2024"], ["slower", "2 points lower"], ["much_slower", "4 points lower"]],
-  help: "The model replays real Nifty 50 years. The future may be slower than the past, so it starts 2 points lower each year.",
+  options: [["same", "Like 2000–2024"], ["slower", "2% a year less"], ["much_slower", "4% a year less"]],
+  help: "The model replays real Nifty 50 years. The future may be slower than the past, so by default each year earns 2% less than it did.",
 };
 
 const FD_RATE: FieldSpec = { type: "percent", label: "FD rate", value: "7", more: true, help: "Before tax." };
@@ -204,7 +206,7 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
         keywords: "health insurance mediclaim claim cashless reimbursement room rent co-pay copay TPA discharge bill surgery ICU deduction",
         tabs: [
           {
-            label: "Check a bill", short: "Check a bill", tool: "hospital_bill",
+            label: "Check a bill", short: "Check a bill", tool: "hospital_bill", facts: true,
             example: {
               sum_insured: "5,00,000", room_cap_per_day: "5,000", room_rent_per_day: "7,500", days: "4", bill_total: "2,18,000", not_covered: "3,000", copay_pct: "10",
               doctor_fees: "40,000", surgery: "1,00,000", nursing: "8,000", medicines: "25,000", tests: "12,000",
@@ -229,7 +231,7 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
             },
           },
           {
-            label: "My claim was cut", short: "Claim was cut", tool: "claim_cut",
+            label: "My claim was cut", short: "Claim was cut", tool: "claim_cut", facts: true,
             example: { bill_total: "2,18,000", insurer_paid: "1,10,000", sum_insured: "5,00,000", room_rent_per_day: "7,500", days: "4", room_cap_per_day: "5,000", copay_pct: "10", not_covered: "3,000" },
             fields: {
               bill_total: { type: "money", label: "Bill total" },
@@ -301,7 +303,7 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
         keywords: "credit card emi debt minimum due personal loan app loan consolidate balance transfer recovery agent payoff",
         tabs: [
           {
-            label: "Plan to be debt-free", short: "Payoff plan", tool: "debt_plan",
+            label: "Plan to be debt-free", short: "Payoff plan", tool: "debt_plan", facts: true,
             example: { debts: EXAMPLE_DEBTS, monthly_budget: "30,000" },
             fields: { debts: DEBTS, monthly_budget: { type: "money", label: "What you can pay towards debts each month" } },
           },
@@ -315,7 +317,7 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
             },
           },
           {
-            label: "One loan for all", short: "One loan", tool: "consolidate",
+            label: "One loan for all", short: "One loan", tool: "consolidate", facts: true,
             example: { debts: EXAMPLE_DEBTS, new_rate: "14", new_years: "3", fee_pct: "2", monthly_budget: "30,000" },
             fields: {
               debts: DEBTS,

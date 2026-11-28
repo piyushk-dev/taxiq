@@ -69,10 +69,12 @@ interface SummaryProps {
   /** An answer worked out from sample numbers. */
   sample?: boolean;
   onEdit?: () => void;
+  /** Text on the button that goes back to the form. */
+  editLabel?: string;
 }
 
 /** The verdict, the headline and the key numbers: what sits beside the inputs. */
-export function AnswerSummary({ answer: a, compact = false, sample = false, onEdit }: SummaryProps) {
+export function AnswerSummary({ answer: a, compact = false, sample = false, onEdit, editLabel = "Change your numbers" }: SummaryProps) {
   const v = VERDICT[a.tone] ?? VERDICT.neutral;
   return (
     <>
@@ -116,7 +118,7 @@ export function AnswerSummary({ answer: a, compact = false, sample = false, onEd
         <p className="based-on">
           <strong>Based on: </strong>
           {a.assumptions.join(" ")}
-          {onEdit && <> <button type="button" className="text-btn inline no-print" onClick={onEdit}>Change your numbers</button></>}
+          {onEdit && <> <button type="button" className="text-btn inline no-print" onClick={onEdit}>{editLabel}</button></>}
         </p>
       )}
     </>

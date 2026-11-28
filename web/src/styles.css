@@ -390,6 +390,13 @@ h1, h2, .headline { color: var(--head); }
 .field-error { color: var(--bad); font-size: 15px; font-weight: 600; margin-top: 7px; }
 .field-from { color: var(--good); font-size: 15px; margin-top: 7px; }
 .field-from::before { content: "\2713  "; }
+.field-from.sample { color: var(--warn); }
+.field-from.sample::before { content: none; }
+.sample-left { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; padding: 10px 14px; border-radius: var(--r-sm);
+  background: var(--warn-50); color: var(--warn); font-size: 15px; font-weight: 500; }
+.sample-left svg { flex: none; }
+.hero-urgent { display: none; }
+@media (max-width: 719px) { .hero-urgent { display: block; margin: 18px 0 0; font-size: 17px; color: var(--ink-2); } .hero-urgent a { font-weight: 600; } }
 @media (min-width: 720px) { .field .input { max-width: 440px; } .field.wide .input { max-width: none; } }
 
 .input { position: relative; display: flex; align-items: center; }

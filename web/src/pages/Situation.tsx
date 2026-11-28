@@ -169,6 +169,8 @@ function missing(tab: Tab, errors: Record<string, string>): string[] {
   return Object.keys(errors).map((n) => tab.fields[n].label.toLowerCase());
 }
 
+const NUMERIC = new Set(["money", "number", "percent"]);
+
 const TONE_ICON: Record<Tone, "checkCircle" | "alert" | "octagon" | "info"> = { good: "checkCircle", warn: "alert", bad: "octagon", neutral: "info" };
 const TONE_LABEL: Record<Tone, string> = { good: "Looks fine", warn: "Check this", bad: "Act now", neutral: "Your answer" };
 
@@ -214,7 +216,11 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const stickyRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => saveDraft(s.id, same(values, start) ? null : values), [s.id, values, start]);
+  // Pasted statements and messages are never saved: on a shared phone, the next person could read them.
+  useEffect(() => {
+    const keep = Object.fromEntries(Object.entries(values).filter(([n]) => !s.tabs.some((t) => t.fields[n]?.type === "longtext")));
+    saveDraft(s.id, same(values, start) || !Object.keys(keep).length ? null : keep);
+  }, [s.id, values, start]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The minimum-due tab starts from the first card in the payoff plan.
   useEffect(() => {
@@ -227,10 +233,13 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const set = (name: string, v: unknown) => {
     setValues((old) => {
       const next = { ...old, [name]: v };
-      // The first change ends the sample: its optional extras, such as bill parts, must not mix into your own answer.
-      if (touched.size === 0 && tab.example) {
-        for (const [n, f] of Object.entries(tab.fields)) {
-          if (n !== name && f.optional && !filled.has(n) && n in tab.example && same(old[n], sample[n])) delete next[n];
+      // The first change ends the sample. Sample numbers on the other tabs, optional extras such as bill parts,
+      // and every sample box on a tab that says what happened must not mix into your own answer.
+      if (touched.size === 0) {
+        for (const n of Object.keys(sample)) {
+          if (n === name || filled.has(n) || !same(old[n], sample[n])) continue;
+          const here = tab.fields[n];
+          if (!here || here.optional || tab.facts) delete next[n];
         }
       }
       return next;
@@ -253,6 +262,10 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const answer = result && !("error" in result) ? result : null;
   const fits = useFits(stickyRef, !!answer);
   const isSample = !!tab.example && filled.size === 0 && Object.keys(tab.fields).every((n) => same(values[n], sample[n]));
+  // After your first change, boxes that still hold a sample number are marked, so none passes as yours.
+  const sampleLeft = isSample ? [] : Object.entries(tab.fields)
+    .filter(([n, f]) => NUMERIC.has(f.type) && !touched.has(n) && !filled.has(n) && n in sample && values[n] !== "" && same(values[n], sample[n]))
+    .map(([n]) => n);
 
   const fields = Object.entries(tab.fields) as [string, FieldSpec][];
   const main = fields.filter(([, f]) => !f.more);
@@ -282,7 +295,7 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const signs = useMemo(() => engine?.signs() ?? [], [engine]);
   const render = ([name, spec]: [string, FieldSpec]) => (
     <Field key={name} name={name} spec={spec} value={values[name] ?? ("value" in spec ? spec.value : undefined)} onChange={(v) => set(name, v)}
-      error={shown(name)} filled={filled.has(name)} signs={signs} people={file.people} />
+      error={shown(name)} filled={filled.has(name)} sample={sampleLeft.includes(name)} signs={signs} people={file.people} />
   );
   const bills = tab.tool === "hospital_bill" || tab.tool === "claim_cut";
   const ticks = fields.some(([, f]) => f.type === "signs" || f.type === "checks");
@@ -356,7 +369,11 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
           {result && "error" in result && <p className="form-error" role="alert">{result.error}</p>}
           {answer && (
             <div ref={stickyRef} className={fits ? "calc-sticky fits" : "calc-sticky"}>
-              <AnswerSummary answer={answer} sample={isSample} onEdit={toForm} />
+              {sampleLeft.length > 0 && (
+                <p className="sample-left"><Icon name="info" size={18} /> Still sample numbers: {sampleLeft.map((n) => tab.fields[n].label.toLowerCase()).join(", ")}. Change them to yours.</p>
+              )}
+              <AnswerSummary answer={answer} sample={isSample} onEdit={toForm}
+                editLabel={fields.some(([, f]) => f.type === "longtext") ? "Change what you pasted" : undefined} />
             </div>
           )}
         </div>

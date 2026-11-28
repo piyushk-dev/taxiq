@@ -21,11 +21,13 @@ interface Props {
   onChange: (v: unknown) => void;
   error?: string;
   filled?: boolean;
+  /** Still the sample number after the person changed another box. */
+  sample?: boolean;
   signs?: Sign[];
   people?: Person[];
 }
 
-export function Field({ name, spec, value, onChange, error, filled, signs, people }: Props) {
+export function Field({ name, spec, value, onChange, error, filled, sample, signs, people }: Props) {
   const id = `f-${name}`;
   const helpId = spec.help ? `${id}-help` : undefined;
   const errId = error ? `${id}-err` : undefined;
@@ -36,6 +38,7 @@ export function Field({ name, spec, value, onChange, error, filled, signs, peopl
     <>
       {error && <p className="field-error" id={errId}>{error}</p>}
       {filled && <p className="field-from">From My money</p>}
+      {sample && <p className="field-from sample">Sample number</p>}
       {spec.help && <p className="field-help" id={helpId}>{spec.help}</p>}
     </>
   );
@@ -77,6 +80,7 @@ export function Field({ name, spec, value, onChange, error, filled, signs, peopl
           placeholder={spec.placeholder} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
           value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
         {spec.file && lines > 1 && <p className="field-from">{lines} rows</p>}
+        <p className="field-help">TaxIQ reads this in your browser. It is not saved or sent anywhere.</p>
         {notes}
       </div>
     );
