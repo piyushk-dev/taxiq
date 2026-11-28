@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from taxiq_money import cover, grow, household, loans, moments, scam
+from taxiq_money import cover, grow, household, loans, messages, moments, scam, spending
 
 TOOLS = {
     "first_salary": moments.first_salary,
@@ -12,6 +12,10 @@ TOOLS = {
     "goal": grow.goal_answer,
     "retirement": grow.retirement_answer,
     "sip": grow.sip_answer,
+    "real_return": grow.real_return,
+    "spending": spending.spending_forecast,
+    "cash_flow": spending.cash_flow,
+    "message_check": messages.message_check,
     "debt_plan": loans.debt_plan,
     "card_minimum": loans.card_minimum,
     "consolidate": loans.consolidate,
@@ -31,11 +35,15 @@ TOOLS = {
 }
 
 # The example the home page shows, worked out by the engine at build time.
-EXAMPLE = ("hospital_bill", {
-    "sum_insured": 500000, "room_rent_per_day": 7500, "days": 4, "room_cap_per_day": 5000,
-    "doctor_fees": 40000, "surgery": 100000, "nursing": 8000, "medicines": 25000, "tests": 12000,
-    "not_covered": 3000, "copay_pct": 10,
-})
+EXAMPLE = ("sip", {"monthly_amount": 10000, "years": 15, "step_up_pct": 10})
+
+
+def model_cards() -> dict:
+    """How each model was tested, for the home page and How TaxIQ works."""
+    from taxiq_money import _message_model, _spend_model, forecast
+
+    return {"messages": _message_model.EVAL, "spending": _spend_model.EVAL,
+            "forecast": {"futures": forecast.FUTURES, "first": forecast.FIRST, "last": forecast.LAST}}
 
 
 def call(name: str, args: dict) -> dict:

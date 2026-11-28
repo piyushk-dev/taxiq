@@ -27,3 +27,5 @@ private/
 web/public/engine/
 web/node_modules/
 web/dist/
+web/public/models/Xenova/
+web/public/ort/

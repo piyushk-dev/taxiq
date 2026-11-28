@@ -4,7 +4,7 @@
 
 Writes web/public/engine/taxiq_money.zip (the engine, run in the browser with
 Pyodide) and web/public/engine/example.json (the answer the home page shows,
-worked out by the same engine).
+worked out by the same engine, and how each model was tested).
 """
 
 from __future__ import annotations
@@ -27,10 +27,10 @@ def main() -> None:
         for p in files:
             z.write(p, f"taxiq_money/{p.name}")
     sys.path.insert(0, str(ROOT / "src"))
-    from taxiq_money.api import EXAMPLE, call
+    from taxiq_money.api import EXAMPLE, call, model_cards
 
     tool, args = EXAMPLE
-    (OUT / "example.json").write_text(json.dumps({"tool": tool, "args": args, "answer": call(tool, args)}, ensure_ascii=False), encoding="utf-8")
+    (OUT / "example.json").write_text(json.dumps({"tool": tool, "args": args, "answer": call(tool, args), "models": model_cards()}, ensure_ascii=False), encoding="utf-8")
     print(f"Packed {len(files)} files and the home-page example into {OUT.relative_to(ROOT)}")
 
 
