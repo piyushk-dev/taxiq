@@ -4,6 +4,8 @@ import { Field } from "../components/Fields";
 import { Icon } from "../components/Icon";
 import { Spinner, useToast } from "../components/Layout";
 import { useEngine } from "../engine";
+import { rangeFor } from "../ranges";
+import { useScamModel } from "../textModel";
 import { group, parse } from "../format";
 import { go } from "../router";
 import type { FieldSpec, Prefill, Situation as S, Tab } from "../situations";
@@ -56,6 +58,8 @@ function validate(tab: Tab, values: Values): Record<string, string> {
       errors[name] = `Tick at least one under ${spec.label.toLowerCase()}.`;
     } else if (spec.type === "signs" && !((v as string[]) ?? []).length && !values.already_paid) {
       errors[name] = "Tick what happened.";
+    } else if (spec.type === "longtext" && !spec.optional && !String(v ?? "").trim()) {
+      errors[name] = `Paste ${spec.label.toLowerCase()}.`;
     } else if (spec.type === "select" && !spec.optional && (v === "" || v == null)) {
       errors[name] = `Choose ${spec.label.toLowerCase()}.`;
     } else if (spec.type === "money" || spec.type === "number" || spec.type === "percent") {
@@ -120,6 +124,10 @@ function entered(tab: Tab, values: Values): [string, string][] {
     if (spec.type === "money") out.push([spec.label, `₹${v}`]);
     else if (spec.type === "percent") out.push([spec.label, `${v}%`]);
     else if (spec.type === "number" || spec.type === "text" || spec.type === "date") out.push([spec.label, String(v)]);
+    else if (spec.type === "longtext") {
+      const text = String(v).trim();
+      out.push([spec.label, text.length <= 400 ? text : `${text.split("\n").filter((l) => l.trim()).length} rows pasted`]);
+    }
     else if (spec.type === "select") out.push([spec.label, spec.options.find(([k]) => k === String(v))?.[1] ?? String(v)]);
     else if (spec.type === "check") out.push([spec.label, "Yes"]);
     else if (spec.type === "list") {
@@ -212,7 +220,16 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   }, [tab.tool]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (name: string, v: unknown) => {
-    setValues((old) => ({ ...old, [name]: v }));
+    setValues((old) => {
+      const next = { ...old, [name]: v };
+      // The first change ends the sample: its optional extras, such as bill parts, must not mix into your own answer.
+      if (touched.size === 0 && tab.example) {
+        for (const [n, f] of Object.entries(tab.fields)) {
+          if (n !== name && f.optional && !filled.has(n) && n in tab.example && same(old[n], sample[n])) delete next[n];
+        }
+      }
+      return next;
+    });
     setFilled((old) => { const n = new Set(old); n.delete(name); return n; });
     setTouched((old) => new Set(old).add(name));
   };
@@ -220,7 +237,14 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const deferred = useDeferredValue(values);
   const errors = useMemo(() => validate(tab, deferred), [tab, deferred]);
   const ready = Object.keys(errors).length === 0;
-  const result = useMemo(() => (engine && ready ? engine.run(tab.tool, collect(tab, deferred, file)) : null), [engine, ready, tab, deferred, file]);
+  const message = tab.tool === "message_check" ? String(deferred.text ?? "") : "";
+  const openModel = useScamModel(message, tab.tool === "message_check");
+  const result = useMemo(() => {
+    if (!engine || !ready) return null;
+    const args = collect(tab, deferred, file);
+    if (openModel.score != null) args.model_score = openModel.score;
+    return engine.run(tab.tool, args);
+  }, [engine, ready, tab, deferred, file, openModel.score]);
   const answer = result && !("error" in result) ? result : null;
   const fits = useFits(stickyRef, !!answer);
   const isSample = !!tab.example && filled.size === 0 && Object.keys(tab.fields).every((n) => same(values[n], sample[n]));
@@ -238,12 +262,16 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
 
   const startAgain = () => {
     const before = { values, filled, touched };
-    setValues(start);
+    setValues({ ...prefill.values });
     setFilled(new Set(prefill.filled));
-    setTouched(new Set());
-    saveDraft(s.id, null);
-    toast({ text: "Back to the sample numbers.", undo: () => { setValues(before.values); setFilled(before.filled); setTouched(before.touched); } });
+    setTouched(new Set(["*"])); // empty boxes are yours to fill, not a sample
+    toast({ text: "Cleared. Type your own numbers.", undo: () => { setValues(before.values); setFilled(before.filled); setTouched(before.touched); } });
   };
+  const sampleText = fields.some(([, f]) => f.type === "longtext")
+    ? "This is a sample. Paste your own to replace it."
+    : fields.some(([n, f]) => (f.type === "money" || f.type === "number" || f.type === "percent") && rangeFor(n))
+      ? "Sample numbers. Move the sliders or type your own."
+      : "A sample. Change it to match what happened to you.";
 
   const toForm = () => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const signs = useMemo(() => engine?.signs() ?? [], [engine]);
@@ -287,13 +315,18 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
           )}
           {(isSample || changed) && (
             <div className="calc-top">
-              {isSample
-                ? <p className="sample-note"><Icon name="info" size={18} /> Sample numbers. Move the sliders or type your own.</p>
-                : <p className="sample-note muted">Your numbers stay on this device.</p>}
-              {changed && <button type="button" className="text-btn muted" onClick={startAgain}>Start again</button>}
+              {isSample && <p className="sample-note"><Icon name="info" size={18} /> {sampleText}</p>}
+              {changed && <button type="button" className="btn btn-quiet btn-small" onClick={startAgain}>Clear all</button>}
             </div>
           )}
           <div className="fields">{main.map(render)}</div>
+          {tab.tool === "message_check" && (
+            <p className={`model-status ${openModel.status}`}>
+              {openModel.status === "loading" && <><span className="dot" aria-hidden="true" /> Loading the open-source model (about 23 MB, once)</>}
+              {openModel.status === "ready" && <><Icon name="checkCircle" size={16} /> Open-source model ready. Both models score your message.</>}
+              {openModel.status === "failed" && <>The open-source model could not load. TaxIQ's own model scores the message alone.</>}
+            </p>
+          )}
           {extra.length > 0 && (
             <>
               {!showMore && (

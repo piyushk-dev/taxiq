@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import { group, parse } from "../format";
 import { fillPct, fromPos, rangeFor, sliderBounds, toPos } from "../ranges";
 import type { Column, FieldSpec } from "../situations";
@@ -47,6 +47,36 @@ export function Field({ name, spec, value, onChange, error, filled, signs, peopl
           <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
           <span>{spec.label}</span>
         </label>
+        {notes}
+      </div>
+    );
+  }
+
+  if (spec.type === "longtext") {
+    const open = async (e: ChangeEvent<HTMLInputElement>) => {
+      const picked = e.target.files?.[0];
+      if (picked) onChange(await picked.text());
+      e.target.value = "";
+    };
+    const lines = String(value ?? "").split("\n").filter((l) => l.trim()).length;
+    return (
+      <div className="field wide">
+        <div className="longtext-head">
+          <label htmlFor={id}>
+            {spec.label}
+            {spec.optional && <span className="optional"> (optional)</span>}
+          </label>
+          {spec.file && (
+            <label className="text-btn file-btn">
+              <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={open} />
+              <Icon name="file" size={18} /> Open a CSV file
+            </label>
+          )}
+        </div>
+        <textarea id={id} className={error ? "invalid" : undefined} rows={spec.rows ?? 6} spellCheck={false}
+          placeholder={spec.placeholder} aria-invalid={error ? true : undefined} aria-describedby={describedBy}
+          value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+        {spec.file && lines > 1 && <p className="field-from">{lines} rows</p>}
         {notes}
       </div>
     );
@@ -212,7 +242,12 @@ function ListField({ name, spec, rows, onChange, error, filled }: {
   filled?: boolean;
 }) {
   const list = rows.length ? rows : Array.from({ length: spec.rows }, () => ({} as Row));
-  const set = (i: number, key: string, v: string) => onChange(list.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
+  const set = (i: number, key: string, v: string) => onChange(list.map((r, j) => {
+    if (j !== i) return r;
+    // A card rate is a month, a loan rate a year: the old number would be wrong for the new type.
+    if (key === "kind" && v !== (r.kind ?? "card")) return { ...r, kind: v, rate: "", min_payment: v === "card" ? "" : r.min_payment };
+    return { ...r, [key]: v };
+  }));
   const remove = (i: number) => onChange(list.filter((_, j) => j !== i));
   const isDebt = spec.columns.some((c) => c.name === "kind");
 
