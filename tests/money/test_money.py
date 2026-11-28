@@ -137,7 +137,7 @@ def test_a_cut_beyond_the_rules_is_flagged():
     fair = cover.claim_cut(2_18_000, 1_40_000, 5_00_000, 7_500, 4, 5_000, 10, 3_000)
     unfair = cover.claim_cut(2_18_000, fair.data["low"] - 50_000, 5_00_000, 7_500, 4, 5_000, 10, 3_000)
     assert fair.tone == "warn"
-    assert unfair.tone == "bad" and "less than IRDAI rules allow" in unfair.headline
+    assert unfair.tone == "bad" and "less than your policy's limits allow" in unfair.headline
 
 
 def test_policy_return_against_an_fd():
@@ -266,12 +266,21 @@ def test_mcp_server_lists_every_engine_tool():
     assert "min_payment" in tools["debt_plan"].description
 
 
-def test_one_loan_loses_to_your_own_plan():
-    # ₹40,000 on a card at 4.25% a month with GST. Paying ₹15,000 a month clears it in 3 months
-    # for about ₹3,400 of interest. A 3-year loan at 14% with a 2% fee costs about ₹10,000.
+def test_one_loan_is_compared_at_the_same_payment():
+    # ₹40,000 on a card at 3.6% a month plus GST: paying ₹15,000 a month clears it in 3 months
+    # for about ₹3,400 of interest. The same ₹15,000 a month on a 14% loan (₹40,944 with the
+    # 2% fee and GST) clears it in 3 months for about ₹900 of interest plus ₹944 of fee.
     a = loans.consolidate([CARD], 14, 3, 2, 15_000)
-    assert "Skip the loan" in a.headline
     assert a.data["own_interest"] < 4_000
+    assert a.data["loan_cost"] < 2_000 < a.data["new_cost"]
+    assert "costs less than your own plan" in a.headline
+
+
+def test_one_loan_loses_to_your_own_plan():
+    # A 10% loan is cheaper to clear yourself than to move into a 16% loan with a 3% fee.
+    cheap = {"name": "Car loan", "kind": "loan", "balance": 2_00_000, "rate": 10, "min_payment": 10_000}
+    a = loans.consolidate([cheap], 16, 2, 3, 12_000)
+    assert "Skip the loan" in a.headline
     assert not any(f.label == "New EMI" for f in a.figures)
     assert not any("new money" in s.text for s in a.steps)
 
@@ -315,3 +324,115 @@ def test_people_without_health_cover_share_one_line():
                               "items": [{"owner": "p2", "kind": "life_cover", "value": 50_00_000}]}, today=TODAY)
     assert lone.headline.startswith("Add a bank account") and not lone.figures
     assert any("listed for you and Mother" in s.text for s in lone.steps)
+
+
+# ---------- models: the investing forecast ----------
+
+from pathlib import Path  # noqa: E402
+
+from taxiq_money import forecast, messages, spending  # noqa: E402
+
+SAMPLE_STATEMENT = (Path(__file__).resolve().parents[2] / "web" / "src" / "sample-statement.csv").read_text(encoding="utf-8")
+
+
+def test_forecast_all_in_fds_has_no_spread():
+    # 7% a year is 0.56541% a month. ₹1,000 a month for 12 months, in at the start of each month:
+    # 1000 × 1.0056541 × (1.07 − 1) / 0.0056541 = 1000 × 1.0056541 × 12.3804 = ₹12,450.
+    f = forecast.run(1000, 1, 0, fd_pct=7)
+    assert f.low[-1] == pytest.approx(f.high[-1]) == pytest.approx(12_450, abs=2)
+
+
+def test_forecast_is_repeatable_and_ordered():
+    a = forecast.run(10_000, 15, 70)
+    b = forecast.run(10_000, 15, 70)
+    assert a.finals == b.finals  # fixed seed: the same numbers give the same answer
+    assert a.low[-1] < a.mid[-1] < a.high[-1]
+    assert a.invested[-1] == 18_00_000
+
+
+def test_monthly_for_a_chance_reaches_it():
+    unit = forecast.run(1, 10, 70, have_now=1_00_000)
+    target = 25_00_000
+    m = unit.monthly_for(target, 1_00_000, 0.75)
+    f = forecast.run(m, 10, 70, have_now=1_00_000)
+    assert f.chance_at_least(target) == pytest.approx(0.75, abs=0.01)
+
+
+def test_short_goals_pick_fewer_shares():
+    assert forecast.shares_for(2) == 0 and forecast.shares_for(4) == 30 and forecast.shares_for(10) == 70
+    a = grow.goal_answer(8_00_000, 2)
+    assert a.data["shares_pct"] == 0 and "3 in 4 chance" in a.headline
+
+
+def test_sip_answer_warns_when_shares_are_needed_soon():
+    a = grow.sip_answer(10_000, 2, shares_pct=100)
+    assert a.tone == "warn" and "3 years" in a.warning
+
+
+def test_real_return_matches_a_known_rate():
+    # ₹10,000 a month for 24 months growing at exactly 1% a month is worth
+    # 10,000 × 1.01 × (1.01^24 − 1) / 0.01 = ₹2,72,432; 1% a month is 12.68% a year.
+    a = grow.real_return(2_72_432, 24, monthly_amount=10_000)
+    assert a.data["yearly_pct"] == pytest.approx(12.68, abs=0.02)
+    assert "12.7% a year" in a.headline
+
+
+# ---------- models: messages ----------
+
+def test_scam_message_is_caught():
+    a = messages.message_check("Dear customer your electricity will be disconnected tonight at 9.30pm. Call our officer 9876501234 immediately")
+    assert a.tone == "bad" and a.data["score"] >= 0.7
+
+
+def test_hard_sign_overrides_the_model():
+    a = messages.message_check("Hello sir, please share the OTP you just received so I can stop the refund problem.")
+    assert a.data["hard"] >= 1 and a.data["score"] >= 0.95
+
+
+def test_genuine_bank_otp_is_not_a_hard_sign():
+    assert messages.hard_signs("482910 is your OTP. Do not share it with anyone. -SBI") == []
+    assert messages.hard_signs("Share OTP 5521 with the delivery agent only when you receive the item.") == []
+
+
+def test_open_model_score_is_averaged_in():
+    text = "Your Airtel bill of Rs 799 is generated. Pay using the Airtel Thanks app by 15 Dec."
+    own = messages.message_check(text).data["own"]
+    both = messages.message_check(text, model_score=0.0).data["score"]
+    assert both == pytest.approx(own / 2)
+
+
+# ---------- models: spending and cash flow ----------
+
+def test_categories_for_common_payees():
+    assert spending.categorise("UPI/DR/412345678901/SWIGGY/HDFC/swiggy@icici/Payment")[0] == "food"
+    assert spending.categorise("NACH DR BAJAJ FINANCE LTD 12345678")[0] == "emi"
+    assert spending.categorise("POS 4386XXXXXXXX1234 SHARMA MEDICAL STORE")[0] == "health"
+
+
+def test_statement_reading_csv_and_text():
+    rows = spending.parse_statement(SAMPLE_STATEMENT)
+    salary = [t for t in rows if t.credit and "SALARY" in t.desc]
+    assert len(rows) > 100 and len(salary) == 3 and salary[0].amount == 1_04_000
+    pasted = spending.parse_statement("05/11/2026 NACH DR BAJAJ FINANCE 6,850.00 Dr 40,150.00\n07/11/2026 SALARY ACME 1,04,000.00 Cr 1,44,150.00")
+    assert [(t.amount, t.credit, t.balance) for t in pasted] == [(6850, False, 40150), (104000, True, 144150)]
+
+
+def test_spending_forecast_on_the_sample():
+    a = spending.spending_forecast(SAMPLE_STATEMENT)
+    assert 60_000 < a.data["total"] < 90_000
+    assert a.data["repeats"] >= 5
+    assert any("Croma" in s.text for s in a.steps)  # the one-off is flagged by the isolation forest
+
+
+def test_isolation_forest_flags_the_odd_point():
+    pts = [[1.0 + (i % 5) * 0.01, 0.5] for i in range(60)] + [[9.0, 0.5]]
+    scores = spending._isolation_scores(pts)
+    assert scores[-1] > 0.6 > max(scores[:-1])
+
+
+def test_cash_flow_sees_the_emi_before_salary():
+    a = spending.cash_flow(SAMPLE_STATEMENT)
+    assert 0.05 <= a.data["short_chance"] < 0.5
+    assert any("Bajaj Finance" in s.text for s in a.steps)
+    safe = spending.cash_flow(SAMPLE_STATEMENT, balance_now=1_50_000)
+    assert safe.data["short_chance"] == 0 and safe.tone == "good"
