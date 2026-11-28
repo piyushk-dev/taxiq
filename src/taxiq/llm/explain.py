@@ -18,7 +18,7 @@ SYSTEM = (
 )
 
 
-def _rupees(x) -> str:
+def rupees(x) -> str:
     n = int(round(x))
     s = str(abs(n))
     if len(s) > 3:
@@ -36,11 +36,11 @@ def template_explanation(result: Result) -> str:
             continue
         section = line.sections.get(result.act)
         cite = f" (section {section})" if section and section[0].isdigit() else ""
-        lines.append(f"- {line.label}: {_rupees(line.amount)}{cite}")
+        lines.append(f"- {line.label}: {rupees(line.amount)}{cite}")
     if result.refund > 0:
-        lines.append(f"Refund due: {_rupees(result.refund)}.")
+        lines.append(f"Refund due: {rupees(result.refund)}.")
     elif result.refund < 0:
-        lines.append(f"Tax still to pay: {_rupees(-result.refund)}.")
+        lines.append(f"Tax still to pay: {rupees(-result.refund)}.")
     return "\n".join(lines)
 
 

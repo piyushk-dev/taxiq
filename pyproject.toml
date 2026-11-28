@@ -15,11 +15,13 @@ dependencies = []
 [project.optional-dependencies]
 solver = ["z3-solver>=4.12"]
 mcp = ["mcp>=2.0"]
-dev = ["pytest>=8", "z3-solver>=4.12", "mcp>=2.0"]
+demo = ["rich>=13", "z3-solver>=4.12", "mcp>=2.0"]
+dev = ["pytest>=8", "z3-solver>=4.12", "mcp>=2.0", "rich>=13"]
 
 [project.scripts]
 taxiq = "taxiq.__main__:main"
 taxiq-mcp = "taxiq.mcp_server.server:main"
+taxiq-demo = "taxiq.demo:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/taxiq"]
