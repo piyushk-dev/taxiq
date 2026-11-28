@@ -153,9 +153,14 @@ class Answer:
     def source(self, label: str, url: str = "") -> None:
         self.sources.append({"label": label, "url": url})
 
-    def line_chart(self, title: str, x_label: str, series: list[dict], mark: dict | None = None) -> None:
-        """series: [{"name", "points": [[x, y], ...]}]. mark: {"x", "label"} draws a dashed line."""
-        self.chart = {"title": title, "x_label": x_label, "series": series, "mark": mark}
+    def line_chart(self, title: str, x_label: str, series: list[dict], mark: dict | None = None, band: dict | None = None) -> None:
+        """series: [{"name", "points": [[x, y], ...]}]. mark: {"x", "label"} draws a dashed line.
+        band: {"name", "low": points, "high": points} shades a range, such as a forecast's likely range."""
+        self.chart = {"kind": "line", "title": title, "x_label": x_label, "series": series, "mark": mark, "band": band}
+
+    def bar_chart(self, title: str, bars: list[dict]) -> None:
+        """bars: [{"label", "value", "note"}], drawn largest first as they are given."""
+        self.chart = {"kind": "bars", "title": title, "bars": bars}
 
     def to_dict(self) -> dict:
         d = asdict(self)
