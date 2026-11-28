@@ -486,8 +486,58 @@ function Clipboard(ox: number, oy: number) {
   );
 }
 
+/** Columns for the months so far and a dashed one for the month the model predicts. */
+function Forecast(ox: number, oy: number) {
+  const cols: [number, number][] = [[1.1, 1.4], [2.6, 2.3], [4.1, 3.1], [5.6, 4.2]];
+  const y = oy + 3.1, base = S + 0.3;
+  const tops = cols.map(([x, h]) => pt(ox + x + 0.55, y + 0.55, base + h));
+  return (
+    <>
+      <Box x={ox + 0.7} y={oy + 2.6} z={S} w={6.6} d={2.1} h={0.3} />
+      {cols.map(([x, h], i) => i === cols.length - 1 ? (
+        <g key={x} className="ghost">
+          <Box x={ox + x} y={y} z={base} w={1.1} d={1.1} h={h} top="#fffaf0" left="#fdebc8" right="#f9dca4" />
+        </g>
+      ) : <Box key={x} x={ox + x} y={y} z={base} w={1.1} d={1.1} h={h} top={C.glass} left={C.peacock} right={C.peacockDark} />)}
+      <polyline className="trend" points={tops.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")} />
+      {tops.map(([x, yy], i) => <circle key={i} cx={x} cy={yy} r={3.4} className="trend-dot" fill={i === tops.length - 1 ? C.marigold : "#ffffff"} />)}
+      <Person x={ox + 2.0} y={oy + 6.9} color={C.coral} />
+      <Person x={ox + 2.8} y={oy + 7.2} color={C.marigoldDark} />
+      <Tree x={ox + 7.2} y={oy + 7.0} />
+      <Tree x={ox + 0.8} y={oy + 1.0} kind="gold" />
+    </>
+  );
+}
+
+/** A tower with a board on the roof showing a rising line. */
+function Exchange(ox: number, oy: number) {
+  const rows = [1.0, 2.0, 3.0, 4.0, 5.0];
+  const top = S + 6.4;
+  return (
+    <>
+      <Box x={ox + 2} y={oy + 1.5} z={S} w={4} d={4} h={6.4} left={C.plaster} right={C.plasterDark} />
+      {rows.map((r) => [2.35, 3.6, 4.85].map((c) => <LeftRect key={`${r}-${c}`} Y={oy + 5.5} a={ox + c} b={ox + c + 0.8} c={S + r} e={S + r + 0.55} fill={C.glass} />))}
+      {rows.map((r) => [1.85, 3.1, 4.35].map((c) => <RightRect key={`r${r}-${c}`} X={ox + 6} a={oy + c} b={oy + c + 0.8} c={S + r} e={S + r + 0.55} fill={C.glassDark} />))}
+      <LeftRect Y={oy + 5.5} a={ox + 3.5} b={ox + 4.5} c={S} e={S + 0.85} fill={C.peacockDark} />
+      <Box x={ox + 2.4} y={oy + 4.3} z={top} w={0.25} d={0.25} h={0.7} />
+      <Box x={ox + 5.35} y={oy + 4.3} z={top} w={0.25} d={0.25} h={0.7} />
+      <Box x={ox + 2.0} y={oy + 4.4} z={top + 0.7} w={4.0} d={0.3} h={2.5} top="#e6efee" left={C.peacockDark} right="#0a4247" />
+      <g transform={onLeft(ox + 2.0, oy + 4.7, top + 3.2)}>
+        <polyline points="7,36 18,28 28,32 40,18 52,22 64,8" fill="none" stroke="#7ee0b0" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={64} cy={8} r={3.5} fill="#7ee0b0" stroke="none" />
+      </g>
+      <Person x={ox + 2.5} y={oy + 7.2} color={C.peacock} />
+      <Person x={ox + 5.2} y={oy + 7.0} color={C.coral} />
+      <Tree x={ox + 0.8} y={oy + 7.2} kind="gold" />
+      <Tree x={ox + 7.2} y={oy + 1.2} />
+    </>
+  );
+}
+
 /** The drawing for each situation, on a plot whose corner is (ox, oy). */
 export const SCENES: Record<string, (ox: number, oy: number) => ReactNode> = {
+  forecast: Forecast,
+  invest: Exchange,
   hospital: Hospital,
   scam: Phone,
   death: Clipboard,

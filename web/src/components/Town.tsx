@@ -14,8 +14,8 @@ const SPOTS: Spot[] = [
   { id: "hospital", i: 0, j: 1, label: [3.9, 3.6, S + 5.9] },
   { id: "home", i: 2, j: 0, label: [3.5, 4.2, S + 5.8] },
   { id: "scam", i: 1, j: 1, label: [4.1, 3.5, S + 8.1] },
-  { id: "emi-offer", i: 0, j: 2, label: [4, 3.5, S + 4.5] },
-  { id: "parents", i: 2, j: 1, label: [3.75, 3.75, S + 3.7] },
+  { id: "forecast", i: 0, j: 2, label: [6.1, 3.6, S + 5.6] },
+  { id: "invest", i: 2, j: 1, label: [4, 4.6, S + 10.2] },
   { id: "policy", i: 1, j: 2, label: [4.1, 4.2, S + 5.3] },
   { id: "save", i: 2, j: 2, label: [4, 4.15, S + 7.1] },
 ];
@@ -38,7 +38,7 @@ const VIEW = { x: -600, y: -175, w: 1200, h: 765 };
 const pct = ([x, y]: [number, number]) => ({ left: `${((x - VIEW.x) / VIEW.w) * 100}%`, top: `${((y - VIEW.y) / VIEW.h) * 100}%` });
 
 // The demo: a cursor visits these buildings once, to show that each one opens something.
-const TOUR = ["hospital", "scam", "loan"];
+const TOUR = ["forecast", "invest", "scam"];
 const aim = (id: string) => {
   const s = SPOTS.find((x) => x.id === id)!;
   return pct(pt(s.i * STEP + 4.2, s.j * STEP + 4.6, S + 1.6));

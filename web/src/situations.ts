@@ -1,6 +1,7 @@
 // Every situation the app handles, defined once. Forms, tabs and answers are built from this list.
 
 import type { IconName } from "./components/Icon";
+import SAMPLE_STATEMENT from "./sample-statement.csv?raw";
 
 /** Where a field can be filled from the family's money file. */
 export type Prefill = "take_home" | "essentials" | "liquid" | "card_balance" | "health_sum" | "debts";
@@ -23,6 +24,7 @@ export type Column =
 export type FieldSpec =
   | (Base & { type: "money" | "number" | "percent" | "text" | "date"; placeholder?: string; value?: string })
   | (Base & { type: "select"; options: [string, string][]; value: string })
+  | (Base & { type: "longtext"; placeholder?: string; rows?: number; file?: boolean })
   | (Base & { type: "check" })
   | (Base & { type: "checks"; options: [string, string][] })
   | (Base & { type: "signs" })
@@ -52,10 +54,31 @@ export interface Situation {
   tabs: Tab[];
 }
 
+/** A fixed growth rate, for answers that compare a few simple choices. */
 const GROWTH: FieldSpec = {
   type: "select", label: "Growth a year to assume", value: "10",
   options: [["8", "8%"], ["10", "10%"], ["12", "12%"]],
   help: "Careful, middle and hopeful. No one can promise a return, so try all three.",
+};
+
+const SHARES: FieldSpec = {
+  type: "select", label: "Share of the money in shares", value: "auto",
+  options: [["auto", "By years"], ["0", "0%"], ["30", "30%"], ["50", "50%"], ["70", "70%"], ["100", "100%"]],
+  help: "Shares here means a Nifty 50 index fund. The rest earns the FD rate. By years: less in shares when you need the money soon.",
+};
+
+const OUTLOOK: FieldSpec = {
+  type: "select", label: "Share returns from here on", value: "slower",
+  options: [["same", "Like 2000–2024"], ["slower", "2 points lower"], ["much_slower", "4 points lower"]],
+  help: "The model replays real Nifty 50 years. The future may be slower than the past, so it starts 2 points lower each year.",
+};
+
+const FD_RATE: FieldSpec = { type: "percent", label: "FD rate", value: "7", more: true, help: "Before tax." };
+
+const STATEMENT: FieldSpec = {
+  type: "longtext", label: "Your bank statement", file: true, rows: 7,
+  placeholder: "Date, description, withdrawal, deposit, balance",
+  help: "Download it from net banking as a CSV file, or copy the rows from the statement and paste them. Three months works best.",
 };
 
 const DEBTS: FieldSpec = {
@@ -76,6 +99,102 @@ const EXAMPLE_DEBTS = [
 ];
 
 export const GROUPS: { title: string; situations: Situation[] }[] = [
+  {
+    title: "Forecasts",
+    situations: [
+      {
+        id: "forecast", icon: "trend", title: "Where will my money go next month?",
+        lead: "Paste your bank statement. TaxIQ predicts next month's spending and warns you before your balance runs short.",
+        keywords: "statement spending budget forecast predict prediction expense next month balance cash flow bounce emi salary category subscription unusual model ai",
+        tabs: [
+          {
+            label: "Next month's spending", short: "Spending", tool: "spending", submit: "Forecast",
+            example: { statement: SAMPLE_STATEMENT },
+            fields: {
+              statement: STATEMENT,
+              monthly_income: { type: "money", label: "Money in a month", optional: true, more: true, help: "Leave empty to use the credits in the statement." },
+            },
+          },
+          {
+            label: "Will my balance last?", short: "Balance", tool: "cash_flow", submit: "Forecast",
+            example: { statement: SAMPLE_STATEMENT, days_ahead: "30" },
+            fields: {
+              statement: STATEMENT,
+              days_ahead: { type: "number", label: "Days to look ahead", value: "30" },
+              balance_now: { type: "money", label: "Balance today", optional: true, help: "Leave empty to use the last balance in the statement." },
+              keep_minimum: { type: "money", label: "Minimum balance your bank asks for", optional: true, more: true },
+            },
+          },
+        ],
+      },
+      {
+        id: "invest", icon: "chart", title: "What will my investments grow to?",
+        lead: "A forecast from 25 years of real Nifty 50 returns: the likely amount, a bad case and a good case.",
+        keywords: "sip mutual fund invest investment returns nifty index fund forecast predict prediction xirr cagr stock market shares grow lumpsum fd compare model",
+        tabs: [
+          {
+            label: "SIP forecast", short: "SIP", tool: "sip", submit: "Forecast",
+            example: { monthly_amount: "10,000", years: "15", shares_pct: "auto", outlook: "slower", step_up_pct: "10" },
+            fields: {
+              monthly_amount: { type: "money", label: "Amount a month" },
+              years: { type: "number", label: "Years" },
+              shares_pct: SHARES,
+              outlook: OUTLOOK,
+              step_up_pct: { type: "percent", label: "Raise it each year by", optional: true, help: "Many people raise the SIP with each pay rise." },
+              have_now: { type: "money", label: "Invested already", optional: true, more: true },
+              fd_rate: FD_RATE,
+            },
+          },
+          {
+            label: "What it really earned", short: "Real return", tool: "real_return",
+            example: { monthly_amount: "5,000", months_invested: "36", value_now: "2,25,000" },
+            fields: {
+              value_now: { type: "money", label: "What it is worth today", help: "In your fund app or statement." },
+              months_invested: { type: "number", label: "Months you have invested" },
+              monthly_amount: { type: "money", label: "Amount a month", optional: true },
+              lump_sum: { type: "money", label: "One-time amount at the start", optional: true },
+              fd_rate: FD_RATE,
+            },
+          },
+        ],
+      },
+      {
+        id: "save", icon: "target", title: "I want to save for something",
+        lead: "A home, a wedding, a child's education or retirement: the monthly amount, and your chance of getting there.",
+        keywords: "sip mutual fund goal wedding education car retirement corpus step up chance probability forecast",
+        tabs: [
+          {
+            label: "A goal", short: "A goal", tool: "goal",
+            example: { goal_name: "a car", goal_today: "8,00,000", years: "4", have_now: "50,000", shares_pct: "auto", outlook: "slower", inflation_pct: "6" },
+            fields: {
+              goal_name: { type: "text", label: "What for", optional: true, placeholder: "a car" },
+              goal_today: { type: "money", label: "What it costs today" },
+              years: { type: "number", label: "Years from now" },
+              have_now: { type: "money", label: "Saved for it already", optional: true },
+              shares_pct: SHARES,
+              outlook: { ...OUTLOOK, more: true },
+              inflation_pct: { type: "percent", label: "Prices rise each year", value: "6" },
+              fd_rate: FD_RATE,
+            },
+          },
+          {
+            label: "Retirement", short: "Retirement", tool: "retirement",
+            example: { age: "28", retire_at: "55", monthly_need_today: "50,000", saved_now: "3,00,000", shares_pct: "auto", outlook: "slower", live_to: "85" },
+            fields: {
+              age: { type: "number", label: "Your age" },
+              retire_at: { type: "number", label: "Age you want to stop working", value: "60" },
+              monthly_need_today: { type: "money", label: "Monthly costs in today's money" },
+              saved_now: { type: "money", label: "Saved for retirement already", optional: true, help: "EPF, PPF, NPS, funds." },
+              shares_pct: SHARES,
+              outlook: { ...OUTLOOK, more: true },
+              live_to: { type: "number", label: "Plan until age", value: "85" },
+              fd_rate: FD_RATE,
+            },
+          },
+        ],
+      },
+    ],
+  },
   {
     title: "Something happened",
     situations: [
@@ -134,13 +253,18 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
       },
       {
         id: "scam", icon: "shield", title: "Is this a scam?",
-        lead: "Tick what happened. Get a straight answer and the right helpline.",
-        keywords: "fraud otp kyc digital arrest police cbi customs courier parcel upi lottery prize job task telegram trading tips whatsapp group app loan",
+        lead: "Paste the message, or tick what happened on the call. Get a straight answer and the right helpline.",
+        keywords: "fraud otp kyc digital arrest police cbi customs courier parcel upi lottery prize job task telegram trading tips whatsapp group app loan sms message link",
         tabs: [{
-          tool: "scam_check",
-          submit: "Check it",
+          label: "Check a message", short: "Message", tool: "message_check", submit: "Check it",
           notice: { text: "Already lost money? Call 1930 now. The sooner you call, the more the bank can stop.", href: "tel:1930", link: "Call 1930" },
-          example: { signs: ["officials_video", "urgency"] },
+          example: { text: "Dear customer, your electricity power will be disconnected tonight at 9:30 pm because your last bill was not updated. Call our officer now on 9876501234." },
+          fields: {
+            text: { type: "longtext", label: "The message", rows: 5, placeholder: "Paste the SMS, WhatsApp or email here", help: "Two trained models read the text. Do not paste OTPs or passwords." },
+          },
+        }, {
+          label: "A call or an offer", short: "Call or offer", tool: "scam_check", submit: "Check it",
+          notice: { text: "Already lost money? Call 1930 now. The sooner you call, the more the bank can stop.", href: "tel:1930", link: "Call 1930" },
           fields: {
             already_paid: { type: "check", label: "I have already paid or shared a code" },
             signs: { type: "signs", label: "What happened" },
@@ -315,47 +439,6 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
             years: { type: "number", label: "Years to compare over", value: "10" },
           },
         }],
-      },
-      {
-        id: "save", icon: "target", title: "I want to save for something",
-        lead: "A home, a wedding, a child's education or retirement: see the monthly amount.",
-        keywords: "sip mutual fund goal wedding education car retirement corpus step up",
-        tabs: [
-          {
-            label: "A goal", short: "A goal", tool: "goal",
-            example: { goal_name: "a car", goal_today: "8,00,000", years: "4", have_now: "50,000", annual_pct: "10", inflation_pct: "6" },
-            fields: {
-              goal_name: { type: "text", label: "What for", optional: true, placeholder: "a car" },
-              goal_today: { type: "money", label: "What it costs today" },
-              years: { type: "number", label: "Years from now" },
-              have_now: { type: "money", label: "Saved for it already", optional: true },
-              annual_pct: GROWTH,
-              inflation_pct: { type: "percent", label: "Prices rise each year", value: "6" },
-            },
-          },
-          {
-            label: "Retirement", short: "Retirement", tool: "retirement",
-            example: { age: "28", retire_at: "55", monthly_need_today: "50,000", saved_now: "3,00,000", annual_pct: "10", live_to: "85" },
-            fields: {
-              age: { type: "number", label: "Your age" },
-              retire_at: { type: "number", label: "Age you want to stop working", value: "60" },
-              monthly_need_today: { type: "money", label: "Monthly costs in today's money" },
-              saved_now: { type: "money", label: "Saved for retirement already", optional: true, help: "EPF, PPF, NPS, funds." },
-              annual_pct: GROWTH,
-              live_to: { type: "number", label: "Plan until age", value: "85" },
-            },
-          },
-          {
-            label: "What a SIP becomes", short: "SIP", tool: "sip",
-            example: { monthly_amount: "10,000", years: "15", annual_pct: "10", step_up_pct: "10" },
-            fields: {
-              monthly_amount: { type: "money", label: "Amount a month" },
-              years: { type: "number", label: "Years" },
-              annual_pct: GROWTH,
-              step_up_pct: { type: "percent", label: "Raise it each year by", optional: true, help: "Many people raise the SIP with each pay rise." },
-            },
-          },
-        ],
       },
       {
         id: "home", icon: "home", title: "We're buying a home",
