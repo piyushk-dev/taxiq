@@ -131,7 +131,7 @@ def sip_answer(monthly_amount: float, years: float, shares_pct="auto", outlook: 
     loss = 1 - f.chance_at_least(put)
     short_and_risky = shares > 0 and years < 3
     a = Answer("Investing forecast", f"{rupees(monthly_amount)} a month for {months_text(years * 12)} will most likely grow to {short_rupees(mid)}.",
-               tone="warn" if short_and_risky else "good")
+               tone="warn" if short_and_risky else "neutral")
     a.figure("Bad case", short_rupees(lo), "1 in 10 futures end lower")
     a.figure("Good case", short_rupees(hi), "1 in 10 futures end higher")
     a.figure("You put in", short_rupees(put), f"{pct(loss * 100, 0)} of futures end below this" if loss >= 0.005 else "no future ends below this")
@@ -148,7 +148,8 @@ def sip_answer(monthly_amount: float, years: float, shares_pct="auto", outlook: 
             if other == 0:
                 a.changes.append(f"All in FDs at {pct(fd_rate)}: {short_rupees(g.mid[-1])} for certain, before tax.")
             else:
-                a.changes.append(f"{_mix_text(other).capitalize()}: most likely {short_rupees(g.mid[-1])}, bad case {short_rupees(g.low[-1])}.")
+                mix = _mix_text(other)
+                a.changes.append(f"{mix[0].upper()}{mix[1:]}: most likely {short_rupees(g.mid[-1])}, bad case {short_rupees(g.low[-1])}.")
     if not step_up_pct:
         g = fc.run(monthly_amount, years, shares, have_now, 10, fd_rate, cut)
         a.changes.append(f"Raising the SIP by 10% each year: most likely {short_rupees(g.mid[-1])}.")
@@ -173,16 +174,25 @@ def goal_answer(goal_today: float, years: float, shares_pct="auto", outlook: str
     unit = fc.run(1, years, shares, have_now, 0, fd_rate, cut)  # values are linear in the monthly amount
     m75 = unit.monthly_for(target, have_now, 0.75)
     m90 = unit.monthly_for(target, have_now, 0.9)
-    a = Answer("Saving for a goal", "", tone="good")
+    a = Answer("Saving for a goal", "")
+    safe = sip_needed(target, years, ((1 + fd_rate / 100) ** (1 / 12) - 1) * 1200, have_now) if shares else m75
+    # For a goal under 7 years, when FDs need the same or less, shares add risk and buy nothing.
+    fd_first = shares > 0 and m75 > 0 and years < 7 and safe <= m75 + 0.5
     if m75 <= 0:
         f = fc.run(0, years, shares, have_now, 0, fd_rate, cut)
         a.headline = f"What you have saved already gives a {pct(f.chance_at_least(target) * 100, 0)} chance of paying for {name}."
+    elif fd_first:
+        f = fc.run(safe, years, 0, have_now, 0, fd_rate, cut)
+        a.headline = (f"Save {rupees(safe)} a month in FDs or RDs to pay for {name} in {months_text(years * 12)}. "
+                      "Putting part of it in shares would not lower that amount.")
     else:
         f = fc.run(m75, years, shares, have_now, 0, fd_rate, cut)
         a.headline = f"Save {rupees(m75)} a month for a 3 in 4 chance of paying for {name} in {months_text(years * 12)}."
     _fan(a, f, "Your savings for it")
     a.figure("Cost then", short_rupees(target), f"{short_rupees(goal_today)} today")
-    if m90 > m75:
+    if fd_first:
+        a.figure(f"With {_mix_text(shares)}", f"{rupees(m75)} a month", "for a 3 in 4 chance only")
+    elif m90 > m75:
         a.figure("For a 9 in 10 chance", f"{rupees(m90)} a month")
     a.work("Cost today", rupees(goal_today))
     a.work("Prices rise", f"{pct(inflation_pct)} a year", f"so it costs {rupees(target)} then")
@@ -191,15 +201,22 @@ def goal_answer(goal_today: float, years: float, shares_pct="auto", outlook: str
     _model_work(a, shares, picked, years, outlook, fd_rate)
     if m75 > 0:
         a.work("Monthly amount", rupees(m75), "reaches the cost in 3 of every 4 futures")
-    if shares:
-        safe = sip_needed(target, years, ((1 + fd_rate / 100) ** (1 / 12) - 1) * 1200, have_now)
-        a.changes.append(f"All in FDs you would need {rupees(safe)} a month, with no market risk, before tax.")
-    if years > 1 and m75 > 0:
+    if fd_first:
+        a.facts.append(f"For {months_text(years * 12)}, the model expects shares to earn little more than an FD, "
+                       "and they can fall just before you need the money. So the FD amount is the safer plan.")
+    elif shares:
+        a.changes.append(f"All in FDs you would need {rupees(safe)} a month, with no market risk, before tax. "
+                         "FD interest is taxed every year at your slab rate, so after tax you would need more.")
+        if m75 > 0:
+            a.facts.append(f"In half of the futures, {rupees(unit.monthly_for(target, have_now, 0.5))} a month is enough. "
+                           "The plan above asks for more, so that 3 in 4 futures get there.")
+    if years > 1 and m75 > 0 and not fd_first:
         later = fc.run(1, years - 1, fc.pick_shares(shares_pct, years - 1)[0], have_now, 0, fd_rate, cut)
         a.changes.append(f"Starting a year later raises it to {rupees(later.monthly_for(target, have_now, 0.75))} a month.")
     a.assumptions += [MODEL, NO_TAX, ASSUMPTION]
     a.source(*NSE)
-    a.data = {"monthly": m75, "monthly_90": m90, "target": target, "shares_pct": shares}
+    a.data = {"monthly": safe if fd_first else m75, "monthly_90": m90, "target": target, "shares_pct": 0 if fd_first else shares,
+              "fd_first": fd_first}
     return a
 
 
@@ -270,18 +287,25 @@ def real_return(value_now: float, months_invested: float, monthly_amount: float 
     yearly = ((1 + lo) ** 12 - 1) * 100
     fd_value = _value_at((1 + fd_rate / 100) ** (1 / 12) - 1, monthly_amount, months, lump_sum)
     gain = value_now - put
-    a = Answer("What it really earned", f"Your investment earned {pct(yearly)} a year.", tone="good" if yearly >= fd_rate else "warn")
+    if months < 12:  # a yearly rate from a few months says little, so show the plain change
+        gain_pct = (value_now - put) / put * 100
+        a = Answer("What it really earned", f"In {months_text(months)} your investment {'grew' if gain_pct >= 0 else 'fell'} by {pct(abs(gain_pct))}.")
+        a.facts.append("Over less than a year, shares often fall for a while. Judge a fund over 3 years or more.")
+    elif yearly >= 0:
+        a = Answer("What it really earned", f"Your investment earned {pct(yearly)} a year.", tone="neutral" if yearly >= fd_rate else "warn")
+    else:
+        a = Answer("What it really earned", f"Your investment lost {pct(-yearly)} a year.", tone="warn")
     a.figure("Total gain", short_rupees(gain), f"{pct(gain / put * 100)} of what you put in, over {months_text(months)}")
     a.figure(f"An FD at {pct(fd_rate)} would be", short_rupees(fd_value), "before tax")
     a.work("You put in", rupees(put), f"{rupees(monthly_amount)} a month for {months} months" if monthly_amount else "")
     if lump_sum:
         a.work("One-time amount", rupees(lump_sum), "at the start")
     a.work("Worth today", rupees(value_now))
-    a.work("Yearly return", pct(yearly), "the rate at which every rupee put in grows to today's value (XIRR)")
+    a.work("Yearly return", pct(yearly), "the rate at which each rupee put in grows to today's value. Apps call this XIRR")
     if monthly_amount and months > 12:
         a.facts.append("Apps often show the total gain as a percentage. That is not a yearly return. "
                        "A SIP's money went in at different times, so only part of it has grown for the whole period.")
-    if yearly < fd_rate:
+    if yearly < fd_rate and months >= 12:
         a.step("Before you add more money, compare your fund's yearly return with a Nifty 50 index fund over the same years. Check the fund's expense ratio too.")
     a.assumptions.append("Every monthly amount went in at the start of its month. Withdrawals and dividends paid out are not counted.")
     a.data = {"yearly_pct": yearly, "invested": put, "fd_value": fd_value}
