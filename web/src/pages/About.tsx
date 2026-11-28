@@ -18,6 +18,7 @@ export function About() {
   const m = useExample()?.models;
   const pc = (v: number | undefined) => (v == null ? "–" : `${Math.round(v * 10) / 10}%`);
   const f = m?.forecast;
+  const n = m?.next_month;
   const MODELS: [string, string, string, string][] = [
     ["Investing forecast", "What a SIP, a goal or a retirement fund can grow to, and the chance of getting there",
       `A bootstrap simulation: each answer builds ${(m?.forecast.futures ?? 2000).toLocaleString("en-IN")} futures from real Nifty 50 years (${m?.forecast.first ?? 2000} to ${m?.forecast.last ?? 2024}), drawn in random order. The FD part earns a fixed rate.`,
@@ -25,9 +26,9 @@ export function About() {
     ["Payment categories", "Which category each line of a bank statement belongs to",
       `A naive Bayes model: it learns which words and three-letter groups go with each category. Trained on ${m?.spending.descriptions.toLocaleString("en-IN") ?? "5,000"} descriptions from ${m?.spending.merchants ?? 300} Indian shops and payees in real bank formats.`,
       `${pc(m?.spending.seen_accuracy)} right on new descriptions from known shops, ${pc(m?.spending.unseen_accuracy)} on shops held back from training.`],
-    ["Spending forecast", "Next month's spending, by category, with a likely range",
-      "Repeating payments carry over at their usual amount. The rest is a weighted average of your recent months, newest counting most; a part month is scaled up. An isolation forest, a model that finds payments unlike the rest, leaves one-offs out.",
-      "Worked cases in the test suite. Not yet tested against real statements."],
+    ["Spending forecast", "Next month's spending, by category, with a range that holds 8 in 10 months",
+      `Gradient-boosted trees (${n?.trees ?? 200} per quantile) adjust the weighted average of your months for patterns a plain average misses: the weeks before Diwali, a card bill after a busy month, school fees in April. They learnt from ${(n?.households ?? 2000).toLocaleString("en-IN")} generated households built on Indian spending patterns; the festival rise in them (${n?.festival_rise ?? 12}% from September to October) sits between RBI card data (14.5%) and NPCI UPI data (9.5%). The range is calibrated on separate households (conformal calibration). Repeating payments carry over; an isolation forest leaves one-offs out.`,
+      n ? `On ${n.test_households} households held back from training: error on next month's total ${pc(n.model_error)}, against ${pc(n.average_error)} for a plain average (${pc(n.festival_model_error)} against ${pc(n.festival_average_error)} in festival months). ${pc(n.range_inside)} of months fell inside the range, against ${pc(n.average_range_inside)} for the old range. Not yet tested on real statements.` : "–"],
     ["Cash-flow forecast", "Your balance day by day, the chance it runs short, and which EMI is at risk",
       "1,000 simulated months. Salary and repeating payments land on their usual day; day-to-day spending comes from real weeks of your statement, drawn at random.",
       "Worked cases in the test suite, including a balance that cannot run short."],

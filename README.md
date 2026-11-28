@@ -8,10 +8,11 @@ TaxIQ forecasts money for Indian families. Its models predict next month's spend
 | --- | --- | --- | --- |
 | Investing forecast | What a SIP, goal or retirement fund can grow to | Replays real Nifty 50 years (2000 to 2024) in random order: 2,000 futures per answer | Back-tested on years it did not see: the real result fell inside its 8 in 10 range in 18 of 21 five-year runs and 13 of 16 ten-year runs |
 | Payment categories | The category of each bank statement line | Naive Bayes on words and three-letter groups, trained on 3,800 descriptions from 317 Indian payees | 98.3% on known shops, 48% on shops held back |
-| Spending and cash flow | Next month's spending; the balance day by day | Weighted average with repeats carried over; 1,000 simulated months; an isolation forest for one-off payments | Worked cases in the tests; not yet tested on real statements |
+| Next month's spending | Each category next month, with a range | Gradient-boosted trees (scikit-learn, quantile loss) that adjust the weighted average for festival months, card bills, school fees and busy months; the range is conformally calibrated. Trained on 2,000 generated Indian households ([scripts/households.py](scripts/households.py)) | On 500 households held back: 16.7% error on the total against 23% for a plain average; 82% of months inside the 8 in 10 range. Not yet tested on real statements |
+| Cash flow | The balance day by day | 1,000 simulated months from real weeks of your statement; an isolation forest for one-off payments | Worked cases in the tests |
 | Scam messages | The chance a message is a scam | TaxIQ's own logistic regression plus the open-source all-MiniLM-L6-v2 model, averaged; trained on 206 Indian messages | 87% right in 5-fold tests (82% own model, 83% MiniLM) |
 
-- Train the models: `python scripts/train_models.py` (needs `onnxruntime tokenizers huggingface_hub numpy`). It prints every test result.
+- Train the models: `python scripts/train_models.py` (needs `onnxruntime tokenizers huggingface_hub numpy scikit-learn`). It prints every test result.
 - Product, research and where we stand: [docs/product.md](docs/product.md)
 - Run the app (React): [web/README.md](web/README.md)
 - Engine: `src/taxiq_money`, tests in `tests/money`, MCP server `taxiq-money-mcp`

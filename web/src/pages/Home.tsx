@@ -12,6 +12,9 @@ export interface ModelCards {
   messages: { messages: number; own_accuracy: number; open_accuracy: number; both_accuracy: number; both_recall: number; scams: number };
   spending: { seen_accuracy: number; unseen_accuracy: number; merchants: number; descriptions: number };
   forecast: { futures: number; first: number; last: number; inside_5: number; runs_5: number; inside_10: number; runs_10: number };
+  next_month: { households: number; test_households: number; trees: number; model_error: number; average_error: number;
+    short_model_error: number; short_average_error: number; festival_model_error: number; festival_average_error: number;
+    range_inside: number; average_range_inside: number; festival_rise: number };
 }
 
 /** The home page's sample forecast and the models' test results, both written by the engine build. */
@@ -142,8 +145,8 @@ export function Home() {
             <li>
               <Icon name="trend" size={24} />
               <h3>Spending and balance</h3>
-              <p>One model sorts each payment by its words. A simulation of 1,000 months predicts your balance day by day. Another model flags payments that do not fit.</p>
-              <strong>{example ? `${pc1(example.models.spending.seen_accuracy)}` : "–"}</strong><span>of payments sorted right at shops it knows, {example ? pc1(example.models.spending.unseen_accuracy) : "–"} at shops it has never seen</span>
+              <p>Boosted trees learnt festival months, card bills and school fees from {(example?.models.next_month.households ?? 2000).toLocaleString("en-IN")} generated Indian households. A simulation of 1,000 months predicts your balance day by day.</p>
+              <strong>{example ? `${pc1(example.models.next_month.model_error)}` : "–"}</strong><span>error on next month's total in tests, against {example ? pc1(example.models.next_month.average_error) : "–"} for a plain average</span>
             </li>
             <li>
               <Icon name="shield" size={24} />
