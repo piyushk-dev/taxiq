@@ -16,22 +16,23 @@ const RULES: [string, string][] = [
 
 export function About() {
   const m = useExample()?.models;
-  const pc = (v: number | undefined) => (v == null ? "–" : `${Math.round(v)}%`);
+  const pc = (v: number | undefined) => (v == null ? "–" : `${Math.round(v * 10) / 10}%`);
+  const f = m?.forecast;
   const MODELS: [string, string, string, string][] = [
     ["Investing forecast", "What a SIP, a goal or a retirement fund can grow to, and the chance of getting there",
       `A bootstrap simulation: each answer builds ${(m?.forecast.futures ?? 2000).toLocaleString("en-IN")} futures from real Nifty 50 years (${m?.forecast.first ?? 2000} to ${m?.forecast.last ?? 2024}), drawn in random order. The FD part earns a fixed rate.`,
-      "A check against the exact FD formula when the mix is all FDs. The same inputs always give the same answer."],
+      f ? `Back-tested on years it did not see: for each run of real years, the range was built from the other years only. The real result fell inside the 8 in 10 range in ${f.inside_5} of ${f.runs_5} five-year runs and ${f.inside_10} of ${f.runs_10} ten-year runs. All-FD answers match the exact FD formula.` : "–"],
     ["Payment categories", "Which category each line of a bank statement belongs to",
-      `Naive Bayes on words and three-letter groups, trained on ${m?.spending.descriptions.toLocaleString("en-IN") ?? "5,000"} descriptions from ${m?.spending.merchants ?? 300} Indian shops and payees in real bank formats.`,
+      `A naive Bayes model: it learns which words and three-letter groups go with each category. Trained on ${m?.spending.descriptions.toLocaleString("en-IN") ?? "5,000"} descriptions from ${m?.spending.merchants ?? 300} Indian shops and payees in real bank formats.`,
       `${pc(m?.spending.seen_accuracy)} right on new descriptions from known shops, ${pc(m?.spending.unseen_accuracy)} on shops held back from training.`],
     ["Spending forecast", "Next month's spending, by category, with a likely range",
-      "Repeating payments carry over at their usual amount. The rest is a weighted average of your recent months, newest counting most. An isolation forest finds one-off payments and leaves them out.",
-      "Worked cases in the test suite."],
+      "Repeating payments carry over at their usual amount. The rest is a weighted average of your recent months, newest counting most; a part month is scaled up. An isolation forest, a model that finds payments unlike the rest, leaves one-offs out.",
+      "Worked cases in the test suite. Not yet tested against real statements."],
     ["Cash-flow forecast", "Your balance day by day, the chance it runs short, and which EMI is at risk",
       "1,000 simulated months. Salary and repeating payments land on their usual day; day-to-day spending comes from real weeks of your statement, drawn at random.",
       "Worked cases in the test suite, including a balance that cannot run short."],
     ["Scam messages", "The chance a message is a scam, and the words that gave it away",
-      `Two models, averaged: TaxIQ's own logistic regression on words and word pairs, and the open-source all-MiniLM-L6-v2 sentence model with a logistic regression on top. Both learnt from ${m?.messages.messages ?? 206} Indian messages. Hard signs, such as a request for an OTP, always count as a scam.`,
+      `Two models, averaged: TaxIQ's own logistic regression, which weighs words and word pairs, and the open-source all-MiniLM-L6-v2 sentence model, which turns a message into numbers by meaning, with a logistic regression on top. Both learnt from ${m?.messages.messages ?? 206} Indian messages. Hard signs, such as a request for an OTP, always count as a scam.`,
       `5-fold tests on messages held back from training: own model ${pc(m?.messages.own_accuracy)}, open-source ${pc(m?.messages.open_accuracy)}, both ${pc(m?.messages.both_accuracy)}. Together they caught ${pc(m?.messages.both_recall)} of scams.`],
   ];
   return (
@@ -47,7 +48,7 @@ export function About() {
         <section className="card">
           <Icon name="trend" size={24} />
           <h2>Forecasts, not promises</h2>
-          <p>A forecast gives a likely amount and a range, because no one knows the future. Each model was tested on data it had not seen, and the results are below.</p>
+          <p>A forecast gives a likely amount and a range, because no one knows the future. The table below shows how each model was tested, and where the tests are still thin.</p>
         </section>
         <section className="card">
           <Icon name="checkCircle" size={24} />

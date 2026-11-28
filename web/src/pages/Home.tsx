@@ -11,7 +11,7 @@ import type { Answer } from "../types";
 export interface ModelCards {
   messages: { messages: number; own_accuracy: number; open_accuracy: number; both_accuracy: number; both_recall: number; scams: number };
   spending: { seen_accuracy: number; unseen_accuracy: number; merchants: number; descriptions: number };
-  forecast: { futures: number; first: number; last: number };
+  forecast: { futures: number; first: number; last: number; inside_5: number; runs_5: number; inside_10: number; runs_10: number };
 }
 
 /** The home page's sample forecast and the models' test results, both written by the engine build. */
@@ -49,6 +49,8 @@ function Attention() {
   );
 }
 
+const pc1 = (v: number) => `${Math.round(v * 10) / 10}%`;
+
 export function Home() {
   const example = useExample();
   return (
@@ -64,9 +66,10 @@ export function Home() {
               <a className="btn btn-primary btn-big" href="#/s/forecast">Forecast my spending</a>
               <a className="btn btn-quiet btn-big" href="#/s/invest">Forecast a SIP</a>
             </div>
+            <p className="hero-urgent">Need help now? <a href="#/s/scam">Check a call or message for a scam</a>, or <a href="#/s/hospital">check a hospital bill</a>.</p>
             <ul className="hero-facts">
               <li><Icon name="trend" size={18} /> Every forecast shows how sure it is</li>
-              <li><Icon name="checkCircle" size={18} /> Models tested on data they had not seen</li>
+              <li><Icon name="checkCircle" size={18} /> Models built on Indian data, with their test results shown</li>
               <li><Icon name="book" size={18} /> Free, with no sign-up</li>
             </ul>
           </div>
@@ -128,24 +131,24 @@ export function Home() {
       <section className="band" aria-labelledby="band-title">
         <div className="wrap band-inner">
           <h2 id="band-title">How TaxIQ predicts</h2>
-          <p>Each forecast comes from a model built on Indian data, and each model is tested on data it had not seen.</p>
+          <p>Each forecast comes from a model built on Indian data. Each model was tested on data it did not learn from, and the results are below.</p>
           <ul className="model-cards">
             <li>
               <Icon name="chart" size={24} />
               <h3>Investing</h3>
               <p>Replays real Nifty 50 years from {example?.models.forecast.first ?? 2000} to {example?.models.forecast.last ?? 2024} in random order, for a range of futures instead of one guess.</p>
-              <strong>{(example?.models.forecast.futures ?? 2000).toLocaleString("en-IN")}</strong><span>futures for each answer</span>
+              <strong>{example ? `${example.models.forecast.inside_5} of ${example.models.forecast.runs_5}` : "–"}</strong><span>past 5-year runs fell inside its range when it had not seen those years</span>
             </li>
             <li>
               <Icon name="trend" size={24} />
               <h3>Spending and balance</h3>
-              <p>A naive Bayes model sorts each payment. A simulation of 1,000 months predicts your balance day by day. An isolation forest flags odd payments.</p>
-              <strong>{example ? `${Math.round(example.models.spending.seen_accuracy)}%` : "–"}</strong><span>of payments sorted right at shops it knows</span>
+              <p>One model sorts each payment by its words. A simulation of 1,000 months predicts your balance day by day. Another model flags payments that do not fit.</p>
+              <strong>{example ? `${pc1(example.models.spending.seen_accuracy)}` : "–"}</strong><span>of payments sorted right at shops it knows, {example ? pc1(example.models.spending.unseen_accuracy) : "–"} at shops it has never seen</span>
             </li>
             <li>
               <Icon name="shield" size={24} />
               <h3>Scam messages</h3>
-              <p>An open-source language model (MiniLM) and TaxIQ's own model read each message. Both learnt from {example?.models.messages.messages ?? 200} Indian messages.</p>
+              <p>An open-source language model and TaxIQ's own model read each message. Both learnt from {example?.models.messages.messages ?? 200} Indian messages.</p>
               <strong>{example ? `${Math.round(example.models.messages.both_accuracy)}%` : "–"}</strong><span>right on messages they had not seen</span>
             </li>
           </ul>
