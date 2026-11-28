@@ -1,6 +1,6 @@
 """Train TaxIQ's models and measure them on data they have not seen.
 
-    python scripts/train_models.py          (needs: pip install onnxruntime tokenizers huggingface_hub numpy)
+    python scripts/train_models.py          (needs: pip install onnxruntime tokenizers huggingface_hub numpy scikit-learn)
 
 1. Scam messages, TaxIQ's own model: logistic regression on words and word pairs
    (taxiq_money.messages.features), trained on data/messages.tsv.
@@ -9,8 +9,10 @@
 3. Bank descriptions: naive Bayes on words and three-letter groups
    (taxiq_money.spending.desc_features), trained on descriptions built from Indian
    merchants and bank formats below.
+4. Next month's spending: gradient-boosted trees (scikit-learn), trained on generated
+   households (scripts/households.py) and tested on households held back.
 
-Writes src/taxiq_money/_message_model.py, src/taxiq_money/_spend_model.py and
+Writes src/taxiq_money/_message_model.py, src/taxiq_money/_spend_model.py, _next_model.py and
 web/public/models/scam-minilm.json, copies the open-source model into web/public/models
 so the site can serve it, and prints every test result.
 """
@@ -28,6 +30,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from taxiq_money.messages import features  # noqa: E402
 from taxiq_money.spending import desc_features  # noqa: E402
@@ -316,6 +319,167 @@ def train_spending() -> None:
         f"COUNTS = {json.dumps(kept, separators=(',', ':'))}\n", encoding="utf-8")
 
 
+# ---------- next month's spending: gradient-boosted trees ----------
+
+HOUSEHOLDS = 2000
+TEST_SHARE = 0.25  # households held back from training, for the test
+CALIBRATION_SHARE = 0.15  # households held back to set the width of the range
+DRAWS = 12  # (month to forecast, months of statement) pairs per household
+HISTORY = [1, 2, 2, 3, 3, 3, 4, 6, 6, 12]  # months of statement people paste: short ones most often
+TREES = 200
+LEAVES = 31
+
+
+def next_month_rows(homes: list, rng: random.Random) -> list[tuple]:
+    """A row per household, month, statement length and category: features, actual amount, weighted average."""
+    from households import MONTHS, month_list
+    from taxiq_money.next_month import CATS, features, weighted
+    from taxiq_money.next_month import surges as nm_surges
+
+    months = month_list()
+    parts = CATS[:-1]
+    rows = []
+    for hid, home in enumerate(homes):
+        for draw in range(DRAWS):
+            h = rng.choice(HISTORY)
+            t = rng.randrange(h, MONTHS)
+            past_rows, past = home[t - h:t], months[t - h:t]
+            totals = [sum(r[c] for c in parts) for r in past_rows]
+            surge = nm_surges({c: [r[c] for r in past_rows] for c in parts})
+            for c in CATS:
+                hist = totals if c == "total" else [r[c] for r in past_rows]
+                actual = sum(home[t][k] for k in parts) if c == "total" else home[t][c]
+                base = weighted(hist)
+                x = features(c, hist, past, months[t], surge) if base > 0 else None
+                rows.append((hid, draw, h, c, x, actual, base, hist))
+    return rows
+
+
+def export_trees(model) -> tuple[float, list]:
+    """The fitted trees as plain lists, so the app can run them without scikit-learn."""
+    trees = []
+    for (pred,) in model._predictors:
+        n = pred.nodes
+        leaf = n["is_leaf"].astype(bool)
+        trees.append([
+            [-1 if lf else int(f) for f, lf in zip(n["feature_idx"], leaf)],
+            [0 if lf else float(v) for v, lf in zip(n["num_threshold"], leaf)],  # full precision: many features are exactly 1
+            [int(v) for v in n["left"]],
+            [int(v) for v in n["right"]],
+            [float(f"{v:.7g}") if lf else 0 for v, lf in zip(n["value"], leaf)],
+        ])
+    return float(np.ravel(model._baseline_prediction)[0]), trees
+
+
+def train_next_month() -> None:
+    from households import household, month_list
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    from taxiq_money import next_month as nm
+
+    rng = random.Random(SEED)
+    homes = [household(rng) for _ in range(HOUSEHOLDS)]
+    held = rng.sample(range(HOUSEHOLDS), int(HOUSEHOLDS * (TEST_SHARE + CALIBRATION_SHARE)))
+    test_ids = set(held[:int(HOUSEHOLDS * TEST_SHARE)])
+    calib_ids = set(held[int(HOUSEHOLDS * TEST_SHARE):])
+    rows = next_month_rows(homes, rng)
+    fit_rows = [r for r in rows if r[0] not in test_ids | calib_ids and r[4] is not None]
+    x = np.array([r[4] for r in fit_rows])
+    y = np.array([min(r[5] / r[6], 8.0) for r in fit_rows])
+
+    def fit(q: float, xs, ys):
+        m = HistGradientBoostingRegressor(loss="quantile", quantile=q, max_iter=TREES, learning_rate=0.08, max_leaf_nodes=LEAVES,
+                                          min_samples_leaf=40, l2_regularization=1.0, early_stopping=False, random_state=SEED)
+        return m.fit(xs, ys)
+
+    models = [fit(q, x, y) for q in nm.QUANTILES]
+
+    # Conformal calibration: on households the trees never saw, find the factor that stretches or
+    # shrinks the range of the total around its middle so that 8 in 10 months fall inside it.
+    cal = [r for r in rows if r[0] in calib_ids and r[3] == "total" and r[4] is not None]
+    cq = np.sort(np.maximum(np.stack([m.predict(np.array([r[4] for r in cal])) for m in models], axis=1), 0), axis=1)
+    scores = sorted(max((mid - r[5] / r[6]) / max(mid - lo, 1e-6), (r[5] / r[6] - mid) / max(hi - mid, 1e-6))
+                    for r, (lo, mid, hi) in zip(cal, cq))
+    widen = scores[min(len(scores) - 1, math.ceil((len(scores) + 1) * 0.8) - 1)]
+
+    # The test: households the model never saw, against TaxIQ's plain method (the weighted average).
+    test = [r for r in rows if r[0] in test_ids]
+    by_case: dict[tuple, list] = defaultdict(list)
+    for r in test:
+        by_case[(r[0], r[1])].append(r)
+    xs = [r[4] for r in test if r[4] is not None]
+    preds = np.stack([m.predict(np.array(xs)) for m in models], axis=1)
+    it = iter(np.sort(np.maximum(preds, 0), axis=1))
+    ratio = {id(r): next(it) for r in test if r[4] is not None}
+
+    err = {k: [0.0, 0.0] for k in ("model", "average", "model_short", "average_short", "model_festival", "average_festival")}
+    at_festival = len(nm.CATS) + 1  # where the festival share of the month sits in the features
+    inside = {"model": 0, "average": 0}
+    for case in by_case.values():
+        h = case[0][2]
+        total = next(r for r in case if r[3] == "total")
+        parts = [r for r in case if r[3] != "total"]
+        actual = total[5]
+        guess = {"model": sum(r[6] * ratio[id(r)][1] for r in parts if r[4] is not None), "average": sum(r[6] for r in parts)}
+        festive = total[4] is not None and total[4][at_festival] >= 0.5
+        for k, v in guess.items():
+            for key in [k] + ([k + "_short"] if h <= 3 else []) + ([k + "_festival"] if festive else []):
+                err[key][0] += abs(v - actual)
+                err[key][1] += actual
+        if total[4] is not None:
+            lo, mid, hi = ratio[id(total)]
+            inside["model"] += max(0.0, mid - widen * (mid - lo)) * total[6] <= actual <= (mid + widen * (hi - mid)) * total[6]
+        sd = math.sqrt(sum((np.std(r[7], ddof=1) if len(r[7]) > 1 else 0.25 * r[6]) ** 2 for r in parts))
+        least = 0.2 if h < 1.5 else 0.12 if h < 2.5 else 0.0
+        half = max(1.28 * sd, least * guess["average"])
+        inside["average"] += guess["average"] - half <= actual <= guess["average"] + half
+    pct = lambda k: 100 * err[k][0] / err[k][1]  # noqa: E731
+
+    # How big the festival rise is in the generated households, to compare with RBI and NPCI data.
+    months = month_list()
+    sep, octo = months.index((2025, 9)), months.index((2025, 10))
+    spend = lambda i: sum(sum(v for c, v in home[i].items() if c not in ("card", "education", "insurance")) for home in homes)  # noqa: E731
+    rise = 100 * (spend(octo) / spend(sep) - 1)
+
+    ev = {"households": HOUSEHOLDS, "test_households": len(test_ids), "tests": len(by_case), "trees": TREES,
+          "model_error": round(pct("model"), 1), "average_error": round(pct("average"), 1),
+          "short_model_error": round(pct("model_short"), 1), "short_average_error": round(pct("average_short"), 1),
+          "range_inside": round(100 * inside["model"] / len(by_case), 1), "average_range_inside": round(100 * inside["average"] / len(by_case), 1),
+          "festival_model_error": round(pct("model_festival"), 1), "festival_average_error": round(pct("average_festival"), 1),
+          "festival_rise": round(rise, 1), "widen": round(widen, 4)}
+    print(f"Next month's spending: {HOUSEHOLDS} generated households, {len(test_ids)} held back, {len(by_case)} forecasts tested")
+    print(f"  error on the total, model           {ev['model_error']:.1f}%   (weighted average {ev['average_error']:.1f}%)")
+    print(f"  error with 3 months or less, model  {ev['short_model_error']:.1f}%   (weighted average {ev['short_average_error']:.1f}%)")
+    print(f"  error in festival months, model     {ev['festival_model_error']:.1f}%   (weighted average {ev['festival_average_error']:.1f}%)")
+    print(f"  months inside the 8 in 10 range     {ev['range_inside']:.1f}%   (old range {ev['average_range_inside']:.1f}%)")
+    print(f"  festival rise, Sep to Oct 2025      {rise:.1f}%   (RBI cards Oct 2024: 14.5%, NPCI UPI Oct 2025: 9.5%)")
+    print(f"  range scaled by                     {widen:.3f} (conformal calibration)")
+
+    # The app runs the tested trees without scikit-learn. Check that it gets the same numbers.
+    exported = [export_trees(m) for m in models]
+    sample = np.array(xs[:500])
+    for (base, trees), m in zip(exported, models):
+        mine = [base + sum(nm._tree(t, list(row)) for t in trees) for row in sample]
+        assert max(abs(a - b) for a, b in zip(mine, m.predict(sample))) < 1e-4, "exported trees differ"
+    # The trees go in a JSON file: it loads far faster than the same numbers as Python code.
+    (ROOT / "src" / "taxiq_money" / "_next_model.json").write_text(
+        json.dumps([t for _, t in exported], separators=(",", ":")), encoding="utf-8")
+    (ROOT / "src" / "taxiq_money" / "_next_model.py").write_text(
+        '"""Written by scripts/train_models.py. Do not edit by hand.\n\n'
+        "Gradient-boosted trees for next month's spending, one set per quantile (0.1, 0.5, 0.9).\n"
+        "The trees are in _next_model.json. Each tree: feature, threshold, left, right, value per node;\n"
+        'feature -1 is a leaf."""\n\n'
+        "import json\nfrom pathlib import Path\n\n"
+        f"EVAL = {json.dumps(ev)}\n\nNAMES = {json.dumps(nm.NAMES)}\n\n"
+        f"BASELINE = {json.dumps([b for b, _ in exported])}\n\nWIDEN = {float(widen)!r}\n\n"
+        "_TREES: list | None = None\n\n\n"
+        "def trees() -> list:\n"
+        "    global _TREES\n"
+        "    if _TREES is None:\n"
+        '        _TREES = json.loads(Path(__file__).with_name("_next_model.json").read_text(encoding="utf-8"))\n'
+        "    return _TREES\n", encoding="utf-8")
+
+
 def copy_open_model() -> None:
     """Serve the open-source model from the site itself, so it loads fast. Not in git: too big."""
     import shutil
@@ -332,5 +496,6 @@ def copy_open_model() -> None:
 
 if __name__ == "__main__":
     train_spending()
+    train_next_month()
     train_messages()
     copy_open_model()
