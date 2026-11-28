@@ -40,11 +40,11 @@ EXAMPLE = ("sip", {"monthly_amount": 10000, "years": 15, "step_up_pct": 10})
 
 def model_cards() -> dict:
     """How each model was tested, for the home page and How TaxIQ works."""
-    from taxiq_money import _message_model, _spend_model, forecast
+    from taxiq_money import _message_model, _next_model, _spend_model, forecast
 
     inside5, runs5 = forecast.backtest(5)
     inside10, runs10 = forecast.backtest(10)
-    return {"messages": _message_model.EVAL, "spending": _spend_model.EVAL,
+    return {"messages": _message_model.EVAL, "spending": _spend_model.EVAL, "next_month": _next_model.EVAL,
             "forecast": {"futures": forecast.FUTURES, "first": forecast.FIRST, "last": forecast.LAST,
                          "inside_5": inside5, "runs_5": runs5, "inside_10": inside10, "runs_10": runs10}}
 

@@ -22,7 +22,7 @@ SKIP = {"mcp_server.py"}  # the browser does not need the MCP server
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    files = sorted(p for p in SRC.glob("*.py") if p.name not in SKIP)
+    files = sorted(p for p in [*SRC.glob("*.py"), *SRC.glob("*.json")] if p.name not in SKIP)
     with zipfile.ZipFile(OUT / "taxiq_money.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
             z.write(p, f"taxiq_money/{p.name}")

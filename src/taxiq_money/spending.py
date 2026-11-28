@@ -5,8 +5,9 @@
    descriptions (scripts/train_models.py). It reads the words and the letter groups
    inside them, so "SHARMA MEDICAL STORE" lands in Health even if it never saw that shop.
 3. Forecast next month per category: payments that repeat every month carry over at
-   their usual amount; the rest is a weighted average of recent months, newest weighing
-   most, with a range from how much each month has varied.
+   their usual amount. For the rest, gradient-boosted trees (taxiq_money.next_month)
+   adjust the weighted average of recent months for festivals, card bills, school fees
+   and busy months, and give a range calibrated to hold 8 in 10 months.
 4. Point out repeating payments, unusual payments and categories that are rising.
 Everything runs on the device. The statement is never sent anywhere.
 """
@@ -21,6 +22,7 @@ import statistics
 from collections import defaultdict
 from dataclasses import dataclass
 
+from taxiq_money import next_month as nm
 from taxiq_money.answer import Answer, about_rupees, rupees, short_rupees
 from taxiq_money.forecast import quantile
 
@@ -440,6 +442,22 @@ def _months_text(r: Read, used: list[tuple[int, int]]) -> str:
     return _join(out)
 
 
+def _why(cat: str, change: float, x: list[float] | None) -> str:
+    """A plain reason for a change the model made, for the patterns it was trained to see."""
+    if not x:
+        return ""
+    last, card = x[nm.NAMES.index("last")], x[nm.NAMES.index("card_surge")]
+    if cat == "card" and change > 0 and card > 1.05:
+        return "a card bill follows last month's spending, which was higher than usual"
+    if cat == "card" and change < 0 and card < 0.95:
+        return "a card bill follows last month's spending, which was lower than usual"
+    if cat == "education" and change < 0:
+        return "school fees are not due every month"
+    if change < 0 and last > 1.3:
+        return "it was high last month, and a busy month is often followed by a quieter one"
+    return ""
+
+
 def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     """Next month's likely spending, from a bank statement."""
     r = read(statement)
@@ -448,33 +466,57 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     one_off = {id(t) for t, _ in odd}
     debits = [t for t in r.debits if id(t) not in one_off]  # one-off payments are not expected again
     cats = sorted({t.category for t in debits})
-    forecast: dict[str, float] = {}
-    spread: dict[str, float] = {}
-    usual: dict[str, float] = {}
+    # Each category's spending in each month, without the payments that repeat every month.
+    grid: dict[str, list[float]] = {}
     fixed_of: dict[str, float] = {}
     for c in cats:
-        values = []
+        values: list[float | None] = []
         for m in used:
             got, length = r.cover[m]
             amount = sum(t.amount for t in debits if t.category == c and _month(t.date) == m and id(t) not in r.repeat_ids)
             if c in DAILY:
                 values.append(amount * length / got)  # a part month scaled up to a whole month
-            elif got >= 25 or amount:
-                values.append(amount)  # a monthly bill may not have come yet in a part month
+            else:
+                values.append(amount if got >= 25 or amount else None)  # a monthly bill may not have come yet
+        known = [v for v in values if v is not None]
+        fill = statistics.mean(known) if known else 0.0
+        grid[c] = [fill if v is None else v for v in values]
         fixed_of[c] = sum(v for k, (v, _) in r.repeats.items() if k.startswith(c + ":"))
-        weights = range(1, len(values) + 1)  # newest month weighs most
-        guess = sum(w * v for w, v in zip(weights, values)) / sum(weights) if values else 0.0
+
+    # The model: how next month compares with the weighted average, per category and for the total.
+    target = nm.next_month(used[-1])
+    learnt = [c for c in cats if c in nm.CATS]
+    totals = [sum(grid[c][i] for c in learnt) for i in range(len(used))]
+    total_base = nm.weighted(totals)
+    surge = nm.surges({c: grid[c] for c in learnt})
+    forecast: dict[str, float] = {}
+    plain: dict[str, float] = {}
+    usual: dict[str, float] = {}
+    festival_extra = 0.0
+    read_by_model: dict[str, list[float]] = {}
+    for c in cats:
+        base = nm.weighted(grid[c])
+        guess = base
+        if c in nm.CATS and base > 0:
+            x = nm.features(c, grid[c], used, target, surge)
+            read_by_model[c] = list(x)
+            guess = base * nm.predict(x)[1]
+            if x[nm.NAMES.index("festival")] > 0:  # what the festival adds: the same forecast with no festival
+                x[nm.NAMES.index("festival")] = 0.0
+                festival_extra += max(0.0, guess - base * nm.predict(x)[1])
         forecast[c] = fixed_of[c] + guess
-        usual[c] = fixed_of[c] + (statistics.mean(values) if values else 0.0)
-        spread[c] = statistics.stdev(values) if len(values) > 1 else 0.25 * guess
+        plain[c] = fixed_of[c] + base
+        usual[c] = fixed_of[c] + statistics.mean(grid[c])
     spend_cats = [c for c in cats if c not in NOT_SPENT]
     total = sum(forecast[c] for c in spend_cats)
-    sd = math.sqrt(sum(spread[c] ** 2 for c in spend_cats))
-    # With less than 3 months to learn from, the spread is a guess, so the range is kept wide.
-    months_seen = sum(min(1.0, r.cover[m][0] / r.cover[m][1]) for m in used)
-    least = 0.2 if months_seen < 1.5 else 0.12 if months_seen < 2.5 else 0.0
-    half = max(1.28 * sd, least * total)
-    low, high = max(0.0, total - half), total + half
+    plain_total = sum(plain[c] for c in spend_cats)
+    low = high = total
+    if total_base > 0:  # the range of the total, stretched by the calibration factor
+        lo, mid, hi = nm.predict(nm.features("total", totals, used, target, surge))
+        rest = total - sum(forecast[c] - fixed_of[c] for c in learnt)
+        widen = nm._model().WIDEN
+        low = min(total, rest + total_base * max(0.0, mid - widen * (mid - lo)))
+        high = max(total, rest + total_base * (mid + widen * (hi - mid)))
     regular = sum(amount for _n, amount, _d in r.income)
     credits = [t for t in r.txns if t.credit]
     if monthly_income:
@@ -495,8 +537,9 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
         a.tone = "bad"
     elif left is not None and left < 0.1 * income:
         a.tone = "warn"
+    N = nm._model().EVAL
     a.figure("Likely range", f"{short_rupees(low)} to {short_rupees(high)}",
-             "8 in 10 months should fall in this range" if not least else "a rough range: less than 3 months to learn from")
+             "8 in 10 months should fall in this range" + (": only 1 month to learn from" if len(used) == 1 else ""))
     if income:
         a.figure("Money in a month", rupees(income), income_note)
         a.figure("Likely left over", rupees(left), f"after {short_rupees(saved)} into savings and investments" if saved else "")
@@ -510,10 +553,12 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     unsure = sum(1 for t in r.debits if t.sure < 0.5)
     a.work("Sorted by the payment model", f"{len(r.debits) - unsure} of {len(r.debits)}", f"{unsure} with low confidence" if unsure else "all with good confidence")
     for c in order:
-        a.work(LABELS[c], rupees(forecast[c]), f"usually {rupees(usual[c])} a month")
+        a.work(LABELS[c], rupees(forecast[c]), f"plain average {rupees(plain[c])}, usually {rupees(usual[c])} a month")
     part = any(r.cover[m][0] < 25 for m in used)
-    a.work("Method", "weighted average", "repeating payments carry over at their usual amount; the rest averages your months, newest counting most"
-           + ("; day-to-day spending in a part month is scaled up to a whole month" if part else ""))
+    a.work("Plain average of your months", rupees(plain_total), "newest month counting most"
+           + ("; a part month is scaled up to a whole month" if part else ""))
+    a.work("Method", "gradient-boosted trees", f"{N['trees']} trees per quantile, trained on {N['households']:,} generated Indian households. "
+           "Repeating payments carry over at their usual amount")
 
     if r.repeats:
         named = sorted(r.repeats.items(), key=lambda kv: -kv[1][0])
@@ -534,14 +579,28 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
                 a.changes.append(f"{LABELS[c]} went up from about {rupees(was)} to {rupees(now)} in {_month_name(last)}.")
     if left is not None and left < 0:
         a.warning = f"At this rate you spend {short_rupees(-left)} more than comes in each month."
+    moved = sorted(((forecast[c] - plain[c], c) for c in learnt if abs(forecast[c] - plain[c]) >= max(1000.0, 0.1 * plain[c])),
+                   key=lambda dc: -abs(dc[0]))
+    for d, c in reversed(moved[:3]):
+        why = _why(c, d, read_by_model.get(c))
+        a.facts.insert(0, f"The model expects {rupees(abs(d))} {'more' if d > 0 else 'less'} on {LABELS[c].lower()} than a plain average of your months"
+                          + (f": {why}." if why else "."))
+    if festival_extra >= 500:
+        d = dt.date(target[0], *nm.DIWALI[target[0]])
+        a.facts.insert(0, f"Diwali is on {d.day} {d.strftime('%B')}. The model expects about {rupees(festival_extra)} more for the festival, "
+                          "mostly shopping, gifts and eating out.")
+    a.facts.append(f"In tests on {N['test_households']} households it had not seen, the model's forecast of the total was off by "
+                   f"{_pc(N['model_error'])} on average, against {_pc(N['average_error'])} for a plain average. "
+                   f"{_pc(N['range_inside'])} of months fell inside its range.")
     M = _model()
     a.facts.append(f"The model that sorts payments was right on {_pc(M.EVAL['seen_accuracy'])} of new descriptions from shops it knows, "
                    f"and {_pc(M.EVAL['unseen_accuracy'])} from shops it had never seen. A payment it was unsure of may be in the wrong category.")
     a.facts.append("Unusual payments are found by an isolation forest. It flags payments that stand apart from the rest of their category by size.")
-    a.assumptions.append("Next month looks like your recent months, with the newest month counting most. One-off costs such as a wedding or a hospital bill are not predicted.")
+    a.assumptions.append("The forecast model learnt from generated households built on Indian spending patterns, not from real statements. "
+                         "One-off costs such as a wedding or a hospital bill are not predicted.")
     a.assumptions.append("Money moved to your own savings or investments is shown, but not counted as spending.")
-    a.data = {"total": total, "low": low, "high": high, "income": income, "repeats": len(r.repeats),
-              "by_category": {c: forecast[c] for c in cats}, "read": len(r.txns), "months_used": len(used)}
+    a.data = {"total": total, "low": low, "high": high, "plain": plain_total, "income": income, "repeats": len(r.repeats),
+              "by_category": {c: forecast[c] for c in cats}, "read": len(r.txns), "months_used": len(used), "festival": festival_extra}
     return a
 
 
