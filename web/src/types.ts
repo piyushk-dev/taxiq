@@ -21,12 +21,23 @@ export interface ChartSeries {
   tone?: "good" | "bad";
 }
 
-export interface ChartSpec {
+export interface LineChart {
+  kind?: "line";
   title: string;
   x_label: string;
   series: ChartSeries[];
   mark: { x: number; label: string } | null;
+  /** A shaded range, such as the futures a forecast thinks likely. */
+  band?: { name: string; low: [number, number][]; high: [number, number][] } | null;
 }
+
+export interface BarChart {
+  kind: "bars";
+  title: string;
+  bars: { label: string; value: number; note: string }[];
+}
+
+export type ChartSpec = LineChart | BarChart;
 
 export interface Answer {
   title: string;
