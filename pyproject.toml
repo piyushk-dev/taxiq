@@ -22,9 +22,10 @@ dev = ["pytest>=8", "z3-solver>=4.12", "mcp>=2.0", "rich>=13"]
 taxiq = "taxiq.__main__:main"
 taxiq-mcp = "taxiq.mcp_server.server:main"
 taxiq-demo = "taxiq.demo:main"
+taxiq-money-mcp = "taxiq_money.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/taxiq"]
+packages = ["src/taxiq", "src/taxiq_money"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
