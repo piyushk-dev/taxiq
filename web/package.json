@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.3.0",
+    "@huggingface/transformers": "^3.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
