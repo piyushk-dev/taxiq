@@ -172,7 +172,8 @@ def claim_cut(bill_total: float, insurer_paid: float, sum_insured: float, room_r
     a = Answer("My claim was cut", "")
     a.source(IRDAI_RULE, IRDAI)
     a.figure("Insurer cut", rupees(gap), f"{pct(gap / total * 100, 0)} of the bill")
-    a.figure("IRDAI rules allow a payment of", f"{rupees(low)} to {rupees(high)}" if high - low >= 1 else rupees(high))
+    a.figure("Your policy should pay", f"{rupees(low)} to {rupees(high)}" if high - low >= 1 else rupees(high),
+             "from the limits you entered" if high - low >= 1 else "from the bill parts and limits you entered")
     a.work("Bill", rupees(total))
     a.work("Room rent over the limit", rupees(room_billed - room_paid), f"{rupees(room_rent)} a day against a {rupees(cap)} limit" if cap and room_rent > cap else "")
     if ratio < 1:
@@ -184,13 +185,13 @@ def claim_cut(bill_total: float, insurer_paid: float, sum_insured: float, room_r
         a.work("Over the sum insured", rupees(total - nc - sum_insured))
     if paid + 1 < low:
         strict = "" if high - low < 1 else ", even at their strictest"
-        a.headline = f"The insurer paid {rupees(low - paid)} less than IRDAI rules allow{strict}. Ask for the deduction sheet and complain."
+        a.headline = f"The insurer paid {rupees(low - paid)} less than your policy's limits allow{strict}. Ask for the deduction sheet and complain."
         a.tone = "bad"
     elif paid <= high + 1:
         a.headline = "The cut fits the room-rent limit, co-pay and items you entered. Check the deduction sheet line by line before you accept it."
         a.tone = "warn"
     else:
-        a.headline = "The insurer paid more than IRDAI rules require. The room-rent limit and co-pay do not explain the cut."
+        a.headline = "The insurer paid more than your policy's limits require, so the cut is smaller than it could have been."
         a.tone = "good"
     a.step("Ask the insurer or TPA for the deduction sheet. Every cut must have a reason and a policy clause.")
     a.step("Complain in writing to the insurer's grievance team. Quote the policy number and the claim number.")

@@ -432,13 +432,25 @@ def consolidate(debts: list[dict], new_rate: float, new_years: float, fee_pct: f
     order_own: list = []
     if budget and budget + 0.5 >= due_now:
         m_own, i_own, order_own, _ = _simulate(clean, budget, HIGHEST_RATE)
+    # A fair comparison pays the new loan at the same budget, not just its EMI.
+    pay = max(new_emi, budget or 0)
+    loan_cost, loan_months = new_cost, months
+    if pay > new_emi + 0.5:
+        bal, paid, loan_months, r = loan, 0.0, 0, new_rate / 1200
+        while bal > 0.005 and loan_months < months:
+            bal *= 1 + r
+            step = min(pay, bal)
+            bal -= step
+            paid += step
+            loan_months += 1
+        loan_cost = paid - total
     a = Answer("One loan to replace many", "")
     a.work("Total owed now", rupees(total))
     a.work("Processing fee with GST", rupees(fee))
     a.work("New loan", rupees(loan), f"{pct(new_rate)} for {months_text(months)}")
-    own_cheaper = not math.isinf(i_own) and i_own <= new_cost
+    own_cheaper = not math.isinf(i_own) and i_own <= loan_cost
     if own_cheaper:
-        a.headline = f"Your own plan ({rupees(budget)} a month) costs {rupees(i_own)}. This loan costs {rupees(new_cost)}. Skip the loan."
+        a.headline = f"Your own plan ({rupees(budget)} a month) costs {rupees(i_own)}. This loan costs {rupees(loan_cost)} at the same payment. Skip the loan."
         a.tone = "warn"
         a.work(f"Your own plan at {rupees(budget)} a month", f"debt-free in {months_text(m_own)}")
         first = order_own[0][0] if order_own else "the highest-rate debt"
@@ -446,22 +458,25 @@ def consolidate(debts: list[dict], new_rate: float, new_years: float, fee_pct: f
         a.step("Do not open new cards or app loans until you are debt-free.")
     else:
         compare = "your own plan" if not math.isinf(i_own) else "paying only the minimums"
-        cheaper = math.isinf(min(i_own, i_cur)) or new_cost < min(i_own, i_cur)
+        cheaper = math.isinf(min(i_own, i_cur)) or loan_cost < min(i_own, i_cur)
         a.headline = (f"One loan at {pct(new_rate)} costs less than {compare}." if cheaper
                       else "The new loan costs more than your current debts. Take it only if you need a lower monthly payment.")
         a.tone = "good" if cheaper else "warn"
         a.figure("New EMI", rupees(new_emi), f"your minimums this month: {rupees(due_now)}")
-        a.figure("Cost of the new loan", rupees(new_cost), "interest plus the fee")
+        a.figure("Cost of the new loan", rupees(loan_cost),
+                 f"interest plus the fee, paying {rupees(pay)} a month for {months_text(loan_months)}" if pay > new_emi + 0.5 else "interest plus the fee")
         if not math.isinf(i_own):
             a.figure(f"Your own plan at {rupees(budget)} a month", rupees(i_own), f"interest, debt-free in {months_text(m_own)}")
         else:
             a.figure("Interest if you pay only the minimums", "never ends" if math.isinf(i_cur) else rupees(i_cur), "" if math.isinf(m_cur) else months_text(m_cur))
     if not budget:
         a.changes.append("Add what you can pay each month to compare the loan with clearing the debts yourself.")
+    elif pay > new_emi + 0.5:
+        a.assumptions.append("The new loan is paid at your monthly budget, above its EMI. Many personal loans charge 2% to 5% to prepay. Ask before you sign.")
     if any(d["kind"] == "card" for d in clean):
         a.assumptions.append(card_rule(next(d["rate"] for d in clean if d["kind"] == "card")))
     if not own_cheaper and cheaper:
         a.step("Close every old card and app loan with the new money on the day you get it. Keep the closure letters.")
         a.step("Check your credit report a month later. Each old loan should be marked as closed.")
-    a.data = {"new_emi": new_emi, "new_cost": new_cost, "current_interest": i_cur, "current_months": m_cur, "own_interest": i_own}
+    a.data = {"new_emi": new_emi, "new_cost": new_cost, "loan_cost": loan_cost, "current_interest": i_cur, "current_months": m_cur, "own_interest": i_own}
     return a

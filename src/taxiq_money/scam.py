@@ -13,7 +13,8 @@ RBI_NBFC = "https://www.rbi.org.in/Scripts/BS_NBFCList.aspx"
 # Each sign: (key, what the person saw, why it matters, hard sign?)
 SIGNS = [
     ("pay_to_receive", "They ask you to pay first to get a prize, refund, job or loan.", "Real refunds and prizes never need a payment from you.", True),
-    ("officials_video", "Someone says they are police, CBI, customs or a court and talks to you on a video call.", "Officials do not question or arrest anyone on a video call. 'Digital arrest' is a scam.", True),
+    ("officials_video", "Someone says they are police, CBI, customs or a court, on a phone or video call.", "Officials do not question or arrest anyone over a call. A digital arrest is always a scam.", True),
+    ("parcel", "A courier or customs call says a parcel in your name has drugs or fake passports.", "This is how most digital-arrest scams start. Couriers do not call to report crimes.", True),
     ("share_codes", "They ask for an OTP, your UPI PIN, or to install a screen-sharing app.", "You never enter a UPI PIN to receive money. An OTP lets them take money out.", True),
     ("task_deposit", "You earn small amounts for tasks (likes, reviews), then they ask you to deposit money.", "This is the most common 'part-time job' scam.", True),
     ("safe_account", "They ask you to move your money to a safe account or a verification account.", "No bank, police or regulator asks you to move money to keep it safe.", True),
@@ -64,9 +65,14 @@ def check(signs: list | dict | None = None, promised_return_pct: float = 0, retu
             a.tone = "warn"
         else:
             a.headline = "None of the common scam signs match. Still check their registration before you pay."
+        if picked & {"officials_video", "parcel"}:
+            a.step("Hang up. Do not stay on any video call, and do not move money, whatever they threaten.")
+            a.step("Tell your family now. These callers keep you alone and scared so you cannot check.")
         a.step("Do not pay, do not share an OTP or PIN, and do not install any app they send.")
-        a.step("Check the company on SEBI's list yourself, not through a link they give.", link=SEBI_CHECK, link_label="SEBI's list")
-        a.step("For a lender, check the RBI list.", link=RBI_NBFC, link_label="RBI list")
+        if picked & {"tips_group", "unknown_app", "unregistered"} or p:
+            a.step("Check the company on SEBI's list yourself, not through a link they give.", link=SEBI_CHECK, link_label="SEBI's list")
+        if picked & {"pay_to_receive", "unregistered"}:
+            a.step("For a loan offer, check the lender on the RBI list.", link=RBI_NBFC, link_label="RBI list")
         a.step("Report the number or message on Chakshu so others get warned.", link=CHAKSHU, link_label="Chakshu")
         a.facts.append(f"Already lost money? Call {HELPLINE}, the national cyber-crime helpline, at once.")
     a.source("National Cyber Crime Reporting Portal", PORTAL)
