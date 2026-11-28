@@ -225,6 +225,9 @@ MERCHANTS = {
 }
 BANKS = ["SBIN", "HDFC", "ICIC", "UTIB", "KKBK", "YESB", "BARB", "PUNB"]
 PSP = ["ybl", "oksbi", "okaxis", "okicici", "paytm", "ibl", "axl", "okhdfcbank"]
+# Landlords: rent often goes to a person, with RENT in the remark.
+OWNERS = MERCHANTS["people"] + ["SURESH YADAV", "KAMLA DEVI", "VIJAY MEHTA", "NEETA JAIN", "ARUN NAIR", "GEETA RAO", "HARISH CHAND", "MEENA IYER",
+          "DINESH PATEL", "USHA MISHRA"]
 
 
 def describe(rng: random.Random, cat: str, name: str) -> str:
@@ -246,6 +249,11 @@ def describe(rng: random.Random, cat: str, name: str) -> str:
         return rng.choice([f"BIL/ONL/{ref[:9]}/{name}", f"IB BILLPAY DR-{name}", upi])
     if cat == "cash":
         return rng.choice([f"{name} {ref[:6]} {rng.choice(['MUMBAI', 'LUCKNOW', 'PUNE'])}", f"ATW-{rng.randrange(4000, 4999)}XX-{name}"])
+    if cat == "rent" and rng.random() < 0.5:
+        owner = rng.choice(OWNERS)
+        tag = rng.choice(["RENT", "Rent", "HOUSE RENT", "RENT " + rng.choice(["OCT", "NOV", "DEC", "JAN"])])
+        return rng.choice([f"IMPS/P2A/{ref}/{owner}/{tag}", f"UPI/DR/{ref}/{owner}/{rng.choice(BANKS)}/{owner.lower().replace(' ', '')[:12]}@{rng.choice(PSP)}/{tag}",
+                           f"NEFT DR-{rng.choice(BANKS)}0004321-{owner}-{tag}-{ref[:10]}"])
     if cat in ("people", "rent"):
         return rng.choice([upi, f"IMPS/P2A/{ref}/{name}", f"NEFT DR-{rng.choice(BANKS)}0004321-{name}-{ref[:10]}"])
     return rng.choice([upi, upi, card])

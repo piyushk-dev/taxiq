@@ -32,6 +32,8 @@ LABELS = {
 }
 # Money that leaves the account but is not spent: shown, but kept out of "spend".
 NOT_SPENT = {"invest"}
+# Day-to-day spending. Two food orders of about the same size are not a monthly payment.
+NEVER_REPEATS = {"food", "groceries", "shopping", "travel", "fuel", "health", "other"}
 
 NOISE = {"upi", "dr", "cr", "ref", "no", "txn", "payment", "paid", "pay", "to", "from", "by", "via", "the", "in", "ind",
          "india", "pvt", "ltd", "limited", "private", "com", "www", "co", "ok", "inr", "rs", "mob", "a", "c", "ac"}
@@ -230,18 +232,49 @@ BANK_CODES = {"sbin", "hdfc", "icic", "utib", "kkbk", "yesb", "barb", "punb", "c
               "sbi", "kotak", "yes", "citi"}
 
 
+# Words in descriptions that say how the money moved, not who got it.
+FILLER = {"of", "and", "for", "transfer", "trf", "tfr", "debit", "credit", "debited", "pg", "payu", "razorpay", "billdesk",
+          "ccavenue", "cashfree", "txn", "mmt", "inb", "ib", "ecs", "emi", "bill", "wdl", "withdrawal", "cc", "card", "atm",
+          "auto", "sent", "refund", "premium", "pd"}
+CARD_BANKS = {"hdfc", "sbi", "sbicard", "icici", "axis", "kotak", "amex", "citi", "rbl", "idfc", "indusind", "yes", "onecard",
+              "bob", "au", "hsbc"}
+ACRONYMS = {"hdfc": "HDFC", "sbi": "SBI", "sbicard": "SBI", "icici": "ICICI", "lic": "LIC", "atm": "ATM", "rbl": "RBL",
+            "idfc": "IDFC", "bob": "BOB", "au": "AU", "hsbc": "HSBC", "bsnl": "BSNL", "irctc": "IRCTC", "bescom": "BESCOM",
+            "msedcl": "MSEDCL", "bse": "BSE", "nse": "NSE", "mf": "MF", "sip": "SIP", "amex": "Amex", "indusind": "IndusInd",
+            "onecard": "OneCard", "yes": "Yes Bank", "iocl": "IOCL", "bpcl": "BPCL", "hpcl": "HPCL"}
+LOWER = {"card", "bill", "cash", "and", "of"}
+
+
 def _telling(desc: str, n: int) -> str:
     """The first n words that name the payee: no bank codes, month names, masked card digits or repeats."""
     out: list[str] = []
     for x in words(re.sub(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", " ", desc)):  # drop IFSC codes such as HDFC0001234
-        if x not in BANK_CODES and x not in MONTHS and x not in ("of", "and", "for") and set(x) != {"x"} and x not in out:
+        if x not in BANK_CODES and x not in MONTHS and x not in FILLER and set(x) != {"x"} and x not in out:
             out.append(x)
     return " ".join(out[:n])
 
 
+def _name(t: Txn, n: int = 2) -> str:
+    """Who got the money, in lower case. Card bills keep the bank's name, which is the payee."""
+    low = re.findall(r"[a-z]+", t.desc.lower())
+    if t.category == "card":
+        return f"{next((w for w in low if w in CARD_BANKS), '')} card bill".strip()
+    if t.category == "cash" and any(w in ("atm", "wdl", "atw", "nfs") for w in low):
+        return "atm cash"
+    return _telling(t.desc, n)
+
+
+def _nice(name: str) -> str:
+    """A payee name to show: 'hdfc card bill' becomes 'HDFC card bill'."""
+    out = [ACRONYMS.get(w) or (w if w in LOWER else w.capitalize()) for w in name.split()]
+    if out:
+        out[0] = out[0][0].upper() + out[0][1:]
+    return " ".join(out)
+
+
 def _key(t: Txn) -> str:
     """The payee, for spotting repeats."""
-    return f"{t.category}:{_telling(t.desc, 2)}"
+    return f"{t.category}:{_name(t)}"
 
 
 def _month(d: dt.date) -> tuple[int, int]:
@@ -264,6 +297,7 @@ class Read:
     start: dt.date
     end: dt.date
     full: list[tuple[int, int]]            # months with 25 days or more in the statement
+    cover: dict[tuple[int, int], tuple[int, int]]  # month: (days in the statement, days in the month)
     repeats: dict[str, tuple[float, int]]  # payee key: (usual amount, usual day of the month)
     repeat_ids: set[int]
     income: list[tuple[str, float, int]]   # repeating money in: (payer, usual amount, usual day)
@@ -298,23 +332,24 @@ def read(statement: str) -> Read:
         return (min(end, nxt - dt.timedelta(days=1)) - max(start, first)).days + 1
     months = sorted({_month(t.date) for t in txns})
     full = [m for m in months if covered(m) >= 25] or months
+    cover = {m: (covered(m), (dt.date(m[0] + (m[1] == 12), m[1] % 12 + 1, 1) - dt.timedelta(days=1)).day) for m in months}
 
     by_key: dict[str, list[Txn]] = defaultdict(list)
     for t in debits:
         by_key[_key(t)].append(t)
-    repeats = {k: r for k, ts in by_key.items() if (r := _repeating(ts, len(full)))}
+    repeats = {k: r for k, ts in by_key.items() if k.split(":")[0] not in NEVER_REPEATS and (r := _repeating(ts, len(full)))}
     repeat_ids = {id(t) for k in repeats for t in by_key[k]}
     by_payer: dict[str, list[Txn]] = defaultdict(list)
     for t in txns:
         if t.credit:
             by_payer[_telling(t.desc, 3)].append(t)
     income = [(k, *r) for k, ts in by_payer.items() if (r := _repeating(ts, len(full)))]
-    return Read(txns, debits, start, end, full, repeats, repeat_ids, income)
+    return Read(txns, debits, start, end, full, cover, repeats, repeat_ids, income)
 
 
 def _payee(key: str) -> str:
     name = key.split(":", 1)[1]
-    return name.title() if name else LABELS[key.split(":")[0]]
+    return _nice(name) if name else LABELS[key.split(":")[0]]
 
 
 # ---------- unusual payments: an isolation forest ----------
@@ -375,40 +410,95 @@ def unusual(r: Read) -> list[tuple[Txn, float]]:
 
 # ---------- next month's spending ----------
 
+# Spending that happens every few days, so a part month can be scaled up to a whole month.
+DAILY = {"food", "groceries", "shopping", "travel", "fuel", "health", "cash", "people", "other"}
+
+
+def _pc(v: float) -> str:
+    return f"{v:.1f}".rstrip("0").rstrip(".") + "%"
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _used(r: Read) -> list[tuple[int, int]]:
+    """Full months, and part months of a week or more."""
+    return [m for m in sorted(r.cover) if r.cover[m][0] >= 7]
+
+
+def _months_text(r: Read, used: list[tuple[int, int]]) -> str:
+    out = []
+    for m in used:
+        got, length = r.cover[m]
+        if got >= 25:
+            out.append(_month_name(m))
+        elif m == _month(r.end):
+            out.append(f"the first {got} days of {_month_name(m)}")
+        else:
+            out.append(f"the last {got} days of {_month_name(m)}")
+    return _join(out)
+
+
 def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     """Next month's likely spending, from a bank statement."""
     r = read(statement)
-    full = r.full
+    full, used = r.full, _used(r)
     odd = unusual(r)
     one_off = {id(t) for t, _ in odd}
     debits = [t for t in r.debits if id(t) not in one_off]  # one-off payments are not expected again
     cats = sorted({t.category for t in debits})
-    weights = list(range(1, len(full) + 1))  # newest month weighs most
     forecast: dict[str, float] = {}
     spread: dict[str, float] = {}
     usual: dict[str, float] = {}
     fixed_of: dict[str, float] = {}
     for c in cats:
-        variable = [sum(t.amount for t in debits if t.category == c and _month(t.date) == m and id(t) not in r.repeat_ids) for m in full]
+        values = []
+        for m in used:
+            got, length = r.cover[m]
+            amount = sum(t.amount for t in debits if t.category == c and _month(t.date) == m and id(t) not in r.repeat_ids)
+            if c in DAILY:
+                values.append(amount * length / got)  # a part month scaled up to a whole month
+            elif got >= 25 or amount:
+                values.append(amount)  # a monthly bill may not have come yet in a part month
         fixed_of[c] = sum(v for k, (v, _) in r.repeats.items() if k.startswith(c + ":"))
-        guess = sum(w * v for w, v in zip(weights, variable)) / sum(weights)
+        weights = range(1, len(values) + 1)  # newest month weighs most
+        guess = sum(w * v for w, v in zip(weights, values)) / sum(weights) if values else 0.0
         forecast[c] = fixed_of[c] + guess
-        usual[c] = fixed_of[c] + statistics.mean(variable)
-        spread[c] = statistics.stdev(variable) if len(variable) > 1 else 0.25 * guess
+        usual[c] = fixed_of[c] + (statistics.mean(values) if values else 0.0)
+        spread[c] = statistics.stdev(values) if len(values) > 1 else 0.25 * guess
     spend_cats = [c for c in cats if c not in NOT_SPENT]
     total = sum(forecast[c] for c in spend_cats)
     sd = math.sqrt(sum(spread[c] ** 2 for c in spend_cats))
-    low, high = max(0.0, total - 1.28 * sd), total + 1.28 * sd
+    # With less than 3 months to learn from, the spread is a guess, so the range is kept wide.
+    months_seen = sum(min(1.0, r.cover[m][0] / r.cover[m][1]) for m in used)
+    least = 0.2 if months_seen < 1.5 else 0.12 if months_seen < 2.5 else 0.0
+    half = max(1.28 * sd, least * total)
+    low, high = max(0.0, total - half), total + half
+    regular = sum(amount for _n, amount, _d in r.income)
     credits = [t for t in r.txns if t.credit]
-    income = monthly_income or (sum(t.amount for t in credits if _month(t.date) in full) / len(full) if credits else 0)
+    if monthly_income:
+        income, income_note = monthly_income, "as you entered it"
+    elif regular:
+        income, income_note = regular, "money that comes in every month, such as salary"
+    elif credits:
+        income = sum(t.amount for t in credits if _month(t.date) in full) / len(full)
+        income_note = "all money in, as nothing comes in every month"
+    else:
+        income, income_note = 0.0, ""
     saved = sum(forecast[c] for c in cats if c in NOT_SPENT)
     left = income - total - saved if income else None
+    used_text = _months_text(r, used)
 
-    a = Answer("Spending forecast", f"Next month you will likely spend about {about_rupees(total)}.")
-    a.tone = "bad" if left is not None and left < 0 else "warn" if left is not None and left < 0.1 * income else "good"
-    a.figure("Likely range", f"{short_rupees(low)} to {short_rupees(high)}", "8 in 10 months should fall in this range")
+    a = Answer("Spending forecast", f"Next month you will likely spend about {about_rupees(total)}. Worked out from {used_text}.")
+    if left is not None and left < 0:
+        a.tone = "bad"
+    elif left is not None and left < 0.1 * income:
+        a.tone = "warn"
+    a.figure("Likely range", f"{short_rupees(low)} to {short_rupees(high)}",
+             "8 in 10 months should fall in this range" if not least else "a rough range: less than 3 months to learn from")
     if income:
-        a.figure("Money in a month", rupees(income), "as you entered it" if monthly_income else "salary and other credits")
+        a.figure("Money in a month", rupees(income), income_note)
         a.figure("Likely left over", rupees(left), f"after {short_rupees(saved)} into savings and investments" if saved else "")
     order = sorted(cats, key=lambda c: -forecast[c])
     a.bar_chart("Next month by category", [
@@ -416,19 +506,24 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
         for c in order if forecast[c] >= 1])
 
     a.working_title = "How the forecast is worked out"
-    a.work("Payments read", str(len(r.debits)), f"{_day(r.start)} to {_day(r.end)}, {len(full)} full month{'s' if len(full) > 1 else ''} used")
+    a.work("Payments read", str(len(r.debits)), f"{_day(r.start)} to {_day(r.end)}; used: {used_text}")
     unsure = sum(1 for t in r.debits if t.sure < 0.5)
-    a.work("Sorted by the category model", f"{len(r.debits) - unsure} of {len(r.debits)}", f"{unsure} with low confidence" if unsure else "all with good confidence")
+    a.work("Sorted by the payment model", f"{len(r.debits) - unsure} of {len(r.debits)}", f"{unsure} with low confidence" if unsure else "all with good confidence")
     for c in order:
         a.work(LABELS[c], rupees(forecast[c]), f"usually {rupees(usual[c])} a month")
-    a.work("Method", "weighted average", "repeating payments carry over; the rest averages your months, newest counting most")
+    part = any(r.cover[m][0] < 25 for m in used)
+    a.work("Method", "weighted average", "repeating payments carry over at their usual amount; the rest averages your months, newest counting most"
+           + ("; day-to-day spending in a part month is scaled up to a whole month" if part else ""))
 
     if r.repeats:
         named = sorted(r.repeats.items(), key=lambda kv: -kv[1][0])
         shown = ", ".join(f"{_payee(k)} {rupees(v)}" for k, (v, _) in named[:6])
-        a.step(f"These repeat every month: {shown}. Together {rupees(sum(v for v, _ in r.repeats.values()))}. Check that you still need each one.")
+        a.facts.append(f"These repeat every month: {shown}. Together {rupees(sum(v for v, _ in r.repeats.values()))}.")
+        subs = [_payee(k) for k, _ in named if k.startswith("subscriptions:")]
+        if subs:
+            a.step(f"Check that you still use {_join(subs)}.")
     if odd:
-        listed = "; ".join(f"{rupees(t.amount)} on {_day(t.date)} to {_telling(t.desc, 3).title() or t.desc[:30]}" for t, _ in odd)
+        listed = "; ".join(f"{rupees(t.amount)} on {_day(t.date)} to {_nice(_name(t, 3)) or t.desc[:30]}" for t, _ in odd)
         a.step(f"Check these unusual payments: {listed}. They are left out of the forecast as one-offs.")
     if len(full) >= 2:
         last, before = full[-1], full[:-1]
@@ -440,13 +535,13 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     if left is not None and left < 0:
         a.warning = f"At this rate you spend {short_rupees(-left)} more than comes in each month."
     M = _model()
-    a.facts.append(f"The category model was right on {M.EVAL['seen_accuracy']:.0f}% of new descriptions from shops it knows, "
-                   f"and {M.EVAL['unseen_accuracy']:.0f}% from shops it had never seen.")
-    a.facts.append("Unusual payments are found by an isolation forest: a model that flags payments it can set apart from the rest in very few random cuts.")
+    a.facts.append(f"The model that sorts payments was right on {_pc(M.EVAL['seen_accuracy'])} of new descriptions from shops it knows, "
+                   f"and {_pc(M.EVAL['unseen_accuracy'])} from shops it had never seen. A payment it was unsure of may be in the wrong category.")
+    a.facts.append("Unusual payments are found by an isolation forest. It flags payments that stand apart from the rest of their category by size.")
     a.assumptions.append("Next month looks like your recent months, with the newest month counting most. One-off costs such as a wedding or a hospital bill are not predicted.")
     a.assumptions.append("Money moved to your own savings or investments is shown, but not counted as spending.")
     a.data = {"total": total, "low": low, "high": high, "income": income, "repeats": len(r.repeats),
-              "by_category": {c: forecast[c] for c in cats}, "read": len(r.txns)}
+              "by_category": {c: forecast[c] for c in cats}, "read": len(r.txns), "months_used": len(used)}
     return a
 
 
@@ -460,6 +555,11 @@ def _on_day(day: int, d: dt.date) -> bool:
     """True if a payment due on `day` of each month falls on date d (a short month uses its last day)."""
     last = (dt.date(d.year + (d.month == 12), d.month % 12 + 1, 1) - dt.timedelta(days=1)).day
     return d.day == min(day, last)
+
+
+def _down(x: float) -> str:
+    """Rupees rounded down to the hundred, so a lowest balance is never shown higher than it is."""
+    return rupees(math.floor(x / 100) * 100)
 
 
 def cash_flow(statement: str, balance_now: float | None = None, days_ahead: float = 30, keep_minimum: float = 0) -> Answer:
@@ -488,8 +588,12 @@ def cash_flow(statement: str, balance_now: float | None = None, days_ahead: floa
     cards = [t for t in r.debits if t.category == "card" and id(t) not in r.repeat_ids]
     fixed = [(k, v, day) for k, (v, day) in r.repeats.items()]
     if cards:
-        months = len({_month(t.date) for t in cards})
-        fixed.append(("card:", sum(t.amount for t in cards) / months, int(statistics.median(t.date.day for t in cards))))
+        per: dict[tuple[int, int], float] = defaultdict(float)
+        for t in cards:
+            per[_month(t.date)] += t.amount
+        bills = [per[m] for m in sorted(per)]
+        weights = range(1, len(bills) + 1)  # newest month weighs most, as in the spending forecast
+        fixed.append(("card:", sum(w * v for w, v in zip(weights, bills)) / sum(weights), int(statistics.median(t.date.day for t in cards))))
     dates = [r.end + dt.timedelta(days=i + 1) for i in range(days)]
 
     # What comes in and goes out on each date, worked out once rather than in every simulation.
@@ -523,16 +627,19 @@ def cash_flow(statement: str, balance_now: float | None = None, days_ahead: floa
     low_mid, low_bad = quantile(ranked, 0.5), quantile(ranked, 0.1)
     floor = "your minimum balance" if keep_minimum else "zero"
 
-    if short >= 0.2:
+    if bal0 < keep_minimum:
+        a = Answer("Cash-flow forecast", f"Your balance of {rupees(bal0)} is already below {floor}"
+                                         + (f" of {rupees(keep_minimum)}." if keep_minimum else "."), tone="bad")
+    elif short >= 0.2:
         a = Answer("Cash-flow forecast", f"There is a {round(short * 100)}% chance your balance falls below {floor} in the next {days} days.",
                    tone="bad" if short >= 0.5 else "warn")
     elif short >= 0.05:
         a = Answer("Cash-flow forecast", f"Your balance will most likely last the next {days} days, "
                                          f"with a {round(short * 100)}% chance of falling below {floor}.", tone="warn")
     else:
-        a = Answer("Cash-flow forecast", f"Your balance will most likely stay above {floor} for the next {days} days.", tone="good")
-    a.figure("Lowest balance, most likely", short_rupees(low_mid), f"around {_day(dates[worst_day])}")
-    a.figure("Lowest balance, bad case", short_rupees(low_bad), "1 in 10 simulated months go lower")
+        a = Answer("Cash-flow forecast", f"Your balance will most likely stay above {floor} for the next {days} days.")
+    a.figure("Lowest balance, most likely", f"about {_down(low_mid)}", f"around {_day(dates[worst_day])}")
+    a.figure("Lowest balance, bad case", f"about {_down(low_bad)}", "1 in 10 simulated months go lower")
     a.figure(f"Chance of going below {floor}", f"{round(short * 100)}%", f"in {SIMULATIONS:,} simulated months")
     start = [[0, round(bal0)]]
     a.line_chart("Your balance, day by day", "Days after your statement ends", [
@@ -555,13 +662,13 @@ def cash_flow(statement: str, balance_now: float | None = None, days_ahead: floa
     a.working_title = "How the forecast is worked out"
     a.work("Balance at the start", rupees(bal0), "as you entered it" if given else f"from the statement on {_day(r.end)}")
     for name, amount, day in r.income:
-        a.work("Money in", rupees(amount), f"{name.title() or 'Regular credit'}, around day {day} of each month")
+        a.work("Money in", rupees(amount), f"{_nice(name) or 'Regular credit'}, around day {day} of each month")
     for key, amount, day in sorted(fixed, key=lambda f: f[2]):
         a.work(_payee(key), rupees(amount), f"around day {day} of each month")
     typical = statistics.median(sum(w) for w in weeks) if weeks else 0
     a.work("Day-to-day spending", f"{rupees(typical)} a week", "the middle week in your statement")
     a.work("Simulated months", f"{SIMULATIONS:,}", "each day's spending comes from a real week of your statement, drawn at random")
     a.assumptions.append("Repeating payments and salary arrive on their usual day. Day-to-day spending looks like the weeks in your statement.")
-    a.assumptions.append("Card bills vary, so TaxIQ uses their average on their usual day.")
+    a.assumptions.append("Card bills vary, so TaxIQ uses their average, newest month counting most, on their usual day.")
     a.data = {"short_chance": short, "lowest_mid": low_mid, "lowest_bad": low_bad, "start_balance": bal0, "days": days}
     return a
