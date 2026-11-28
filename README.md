@@ -2,8 +2,16 @@
 
 ## The product we build now
 
-TaxIQ gives an Indian family plain answers about its money: hospital bills, loans and EMIs, scams, policies being sold, a first salary, a bonus, parents retiring, a death in the family. You pick what is going on, and TaxIQ shows the answer, the working and what to do next. The maths runs on your phone. It sells nothing.
+TaxIQ forecasts money for Indian families. Its models predict next month's spending and the bank balance before payday, what a SIP can grow to and the chance of reaching a goal, and whether a message is a scam. It also checks hospital bills, loans, policies being sold and scam calls. Every answer shows how sure it is, the working, and what to do next. It sells nothing.
 
+| Model | What it predicts | How it works | Tested |
+| --- | --- | --- | --- |
+| Investing forecast | What a SIP, goal or retirement fund can grow to | Replays real Nifty 50 years (2000 to 2024) in random order: 2,000 futures per answer | Matches the exact FD formula when all money is in FDs |
+| Payment categories | The category of each bank statement line | Naive Bayes on words and three-letter groups, trained on 3,800 descriptions from 317 Indian payees | 99.6% on known shops, 50% on shops held back |
+| Spending and cash flow | Next month's spending; the balance day by day | Weighted average with repeats carried over; 1,000 simulated months; an isolation forest for one-off payments | Worked cases in the tests |
+| Scam messages | The chance a message is a scam | TaxIQ's own logistic regression plus the open-source all-MiniLM-L6-v2 model, averaged; trained on 206 Indian messages | 87% right in 5-fold tests (82% own model, 83% MiniLM) |
+
+- Train the models: `python scripts/train_models.py` (needs `onnxruntime tokenizers huggingface_hub numpy`). It prints every test result.
 - Product, research and where we stand: [docs/product.md](docs/product.md)
 - Run the app (React): [web/README.md](web/README.md)
 - Engine: `src/taxiq_money`, tests in `tests/money`, MCP server `taxiq-money-mcp`

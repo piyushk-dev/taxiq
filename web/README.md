@@ -1,6 +1,6 @@
 # TaxIQ web app
 
-React, Vite and TypeScript. The Python engine in `src/taxiq_money` runs inside the browser with Pyodide, so nothing a person types leaves their device. The build is a static site.
+React, Vite and TypeScript. The Python engine in `src/taxiq_money` runs inside the browser with Pyodide. The open-source scam model (all-MiniLM-L6-v2) runs with transformers.js; `python scripts/train_models.py` copies it into `public/models`, and Vite copies its ONNX runtime into `public/ort`, so the site serves both itself. Without them it loads them from Hugging Face. The build is a static site.
 
 ## Run it
 
