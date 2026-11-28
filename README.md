@@ -1,5 +1,16 @@
 # TaxIQ
 
+## The product we build now
+
+TaxIQ gives an Indian family plain answers about its money: hospital bills, loans and EMIs, scams, policies being sold, a first salary, a bonus, parents retiring, a death in the family. You pick what is going on, and TaxIQ shows the answer, the working and what to do next. The maths runs on your phone. It sells nothing.
+
+- Product, research and where we stand: [docs/product.md](docs/product.md)
+- Run the app (React): [web/README.md](web/README.md)
+- Engine: `src/taxiq_money`, tests in `tests/money`, MCP server `taxiq-money-mcp`
+
+The tax engine below was the first rule engine we built. It stays in the repo.
+
+
 **Check your income tax return before the department does.**
 
 TaxIQ is Indian income tax written as code you can check. It reads a first-time filer's documents (AIS, Form 26AS, Form 16), finds what they missed, picks the right ITR form, and shows the law behind every number, under both the Income-tax Act, 1961 and the new Income-tax Act, 2025. The same rules also run in a solver that answers questions about every taxpayer at once, and an MCP server lets any AI assistant use TaxIQ instead of guessing.
