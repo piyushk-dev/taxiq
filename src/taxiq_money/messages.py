@@ -35,7 +35,13 @@ SPECIAL = {
 }
 
 # Common words that push a score but explain nothing to a reader.
-WEAK = {"your", "this", "that", "with", "will", "have", "from", "dear", "please", "today", "here", "them", "they", "aapka", "aapke", "hai"}
+WEAK = {"your", "this", "that", "with", "will", "have", "from", "dear", "please", "today", "here", "them", "they", "aapka", "aapke", "hai",
+        "avoid", "been", "into", "about", "also", "just", "more", "only", "need", "make", "must", "after", "before", "were", "what",
+        "when", "which", "would", "could", "should", "there", "their", "then", "than", "being", "kindly", "sir", "madam",
+        "दिया", "किया", "गया", "आपका", "आपके", "आपको", "है", "हैं", "का", "की", "के", "को", "में", "से", "और", "यह", "कर", "करें", "लिए"}
+# Short words that make a word pair say nothing, such as "will be" or "to avoid".
+STOP = WEAK | {"to", "be", "is", "the", "of", "in", "on", "for", "and", "or", "you", "we", "it", "as", "at", "by", "an", "are", "was",
+               "has", "now", "get", "can", "may", "our", "us", "ka", "ki", "ke", "ko", "se", "aap", "hi", "if", "do", "so", "my", "me"}
 
 NOT = r"(?<!not )(?<!never )(?<!n't )(?<!mat )"
 HARD = [
@@ -47,6 +53,9 @@ HARD = [
     (re.compile(r"\bdigital arrest\b|\b(?:video|skype|whatsapp) call\b[^.!?]{0,60}\b(?:arrest|police|cbi|customs|court)\b|\b(?:arrest|police|cbi|customs)\b[^.!?]{0,60}\b(?:video|skype) call\b", re.I),
      "It threatens arrest over a call. Police, CBI and customs never question people on video calls or ask for money."),
     (re.compile(r"\b(?:safe|verification|rbi) account\b", re.I), "It asks you to move money to a safe or verification account. No such account exists."),
+    (re.compile(r"\b(?:part[- ]?time|work from home|home[- ]based|online job|daily (?:income|earning|payment|salary)|weekly (?:income|payment|salary)|salary\b[^.!?]{0,40}\b(?:daily|weekly|per day))\b"
+                r"(?=[\s\S]*(?:wa\.me|t\.me|telegram|whatsapp|per day|per task|daily|weekly|like (?:videos|youtube)|rate (?:hotels|products)))", re.I),
+     "It offers easy part-time work with daily or weekly pay, through WhatsApp or Telegram. This is the task scam: they pay a little at first, then ask you to pay in."),
     (re.compile(r"\b(?:upi )?pin\b[^.!?]{0,40}\b(?:to receive|to get|receive)\b|\b(?:receive|get)\b[^.!?]{0,40}\b(?:enter|put)\b[^.!?]{0,20}\bpin\b", re.I),
      "It says you must enter your UPI PIN to receive money. A PIN only ever sends money out of your account."),
 ]
@@ -134,12 +143,24 @@ def message_check(text: str, model_score: float | None = None) -> Answer:
         a = Answer("Message check", "This message looks like a scam. Do not click, call or reply.", tone="bad")
     elif score >= 0.4:
         a = Answer("Message check", "This message has signs of a scam. Check it with the company before you do anything.", tone="warn")
+    elif score >= 0.2:
+        a = Answer("Message check", "Not sure. It has few scam signs, but the models can miss a new trick. Check it yourself before you click, call or pay.")
     else:
-        a = Answer("Message check", "This message looks like a normal message.", tone="good")
+        a = Answer("Message check", "The models found no common scam signs. Still, check before you click a link, call a number or pay.")
     a.figure("Scam score", f"{points} out of 100", "0 looks normal, 100 is surely a scam")
     for why in hard:
         a.facts.append(why)
-    words = [k for k, p in push if p > 0.05 and (k in SPECIAL or " " in k or (len(k) >= 4 and k not in WEAK))][:4]
+    words: list[str] = []
+    for k, p in push:
+        if p <= 0.05 or len(words) == 4:
+            continue
+        parts = k.split(" ")
+        if k in SPECIAL:
+            words.append(k)
+        elif len(parts) == 2 and not any(w in STOP for w in parts) and not any(w in words for w in parts):
+            words.append(k)
+        elif len(parts) == 1 and len(k) >= 4 and k not in STOP and not any(k in w.split(" ") for w in words):
+            words.append(k)
     if words and score >= 0.4:
         a.facts.insert(0, f"What gave it away: {', '.join(_readable(w) for w in words)}.")
     a.working_title = "How the models scored it"
@@ -150,8 +171,9 @@ def message_check(text: str, model_score: float | None = None) -> Answer:
         a.work("Open-source model", "not used", "it runs only in the app, after it loads")
     a.work("Hard signs", str(len(hard)), "each one makes the score at least 95")
     a.work("Final score", f"{points} out of 100", "the average of the models" if model_score is not None else "TaxIQ's own model")
-    if score >= 0.4:
-        a.step("Do not click the link, call the number, reply or install anything it asks for.")
+    if score >= 0.2:
+        a.step("Do not click the link, call the number, reply or install anything it asks for"
+               + ("." if score >= 0.7 else " until you have checked."))
         a.step("To check, call the bank or company on the number from its official website or the back of your card.")
         a.step("Report the message on Chakshu so the number gets blocked for others.", link=CHAKSHU, link_label="Chakshu")
         a.step("If you already paid or shared a code, call 1930 now. Then file the complaint on cybercrime.gov.in.", link=PORTAL, link_label="cybercrime.gov.in")
