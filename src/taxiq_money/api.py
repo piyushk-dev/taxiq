@@ -42,8 +42,11 @@ def model_cards() -> dict:
     """How each model was tested, for the home page and How TaxIQ works."""
     from taxiq_money import _message_model, _spend_model, forecast
 
+    inside5, runs5 = forecast.backtest(5)
+    inside10, runs10 = forecast.backtest(10)
     return {"messages": _message_model.EVAL, "spending": _spend_model.EVAL,
-            "forecast": {"futures": forecast.FUTURES, "first": forecast.FIRST, "last": forecast.LAST}}
+            "forecast": {"futures": forecast.FUTURES, "first": forecast.FIRST, "last": forecast.LAST,
+                         "inside_5": inside5, "runs_5": runs5, "inside_10": inside10, "runs_10": runs10}}
 
 
 def call(name: str, args: dict) -> dict:

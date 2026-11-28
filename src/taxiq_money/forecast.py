@@ -28,8 +28,8 @@ SEED = 2025
 OUTLOOKS = {"same": 0.0, "slower": 2.0, "much_slower": 4.0}
 OUTLOOK_TEXT = {
     "same": f"as good as {FIRST} to {LAST}",
-    "slower": f"2 points a year below {FIRST} to {LAST}",
-    "much_slower": f"4 points a year below {FIRST} to {LAST}",
+    "slower": f"2% a year less than in {FIRST} to {LAST}",
+    "much_slower": f"4% a year less than in {FIRST} to {LAST}",
 }
 
 
@@ -143,3 +143,34 @@ def run(monthly: float, years: float, shares_pct: float, have_now: float = 0, st
         high.append(quantile(vals, 0.9))
         invested.append(put)
     return Forecast(x, low, mid, high, invested, finals, per_rupee, growth)
+
+
+def _sip_value(rets: list[float]) -> float:
+    """What ₹1 a month grows to over these yearly returns, money in at the start of each month."""
+    a = 0.0
+    for r in rets:
+        m = (1 + r) ** (1 / 12) - 1
+        grow = (1 + m) ** 12
+        a = a * grow + ((1 + m) * (grow - 1) / m if m else 12)
+    return a
+
+
+def backtest(years: int = 5, shares_pct: float = 70, fd_pct: float = 7) -> tuple[int, int]:
+    """Test the model on years it has not seen.
+
+    For each run of `years` real years, build the range from all the other years only, then
+    check whether the real result of a SIP over that run fell inside the 8 in 10 range.
+    Returns (runs inside the range, runs tested).
+    """
+    history = list(NIFTY_50)
+    rets = dict(zip(history, mix_returns(shares_pct, fd_pct, 0)))
+    inside = tested = 0
+    for s in range(len(history) - years + 1):
+        held_out = history[s:s + years]
+        actual = _sip_value([rets[y] for y in held_out])
+        pool = [rets[y] for y in history if y not in held_out]
+        rng = random.Random(SEED)
+        sims = sorted(_sip_value([rng.choice(pool) for _ in range(years)]) for _ in range(FUTURES))
+        inside += quantile(sims, 0.1) <= actual <= quantile(sims, 0.9)
+        tested += 1
+    return inside, tested
