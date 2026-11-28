@@ -95,11 +95,12 @@ h1, h2, .headline { color: var(--head); }
 .mega-foot { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); font-weight: 600; }
 
 @media (max-width: 1239px) { .nav-link.n3, .nav-link.n4 { display: none; } }
-@media (max-width: 419px) { .site-header .nav-money { display: none; } }
+@media (max-width: 419px) { .site-header .nav-money { display: none; } .site-header .search-toggle { margin-left: auto; } }
 @media (max-width: 1099px) {
   .header-inner { gap: 12px; }
+  .site-header .nav-money { margin-left: auto; }
   .main-nav, .header-search { display: none; }
-  .site-header .search-toggle { display: inline-grid; margin-left: auto; }
+  .site-header .search-toggle { display: inline-grid; }
   .site-header .menu-toggle { display: inline-grid; }
   .searching .logo, .searching .nav-money, .searching .menu-toggle { display: none !important; }
   .searching .header-search { display: block; flex: 1; width: auto; margin: 0; }
@@ -343,7 +344,6 @@ h1, h2, .headline { color: var(--head); }
 /* ---------- home: dark band ---------- */
 .band { background: var(--night); color: #fff; padding: 72px 0 88px; text-align: center; }
 .band-inner { display: grid; justify-items: center; }
-.band-art { width: 210px; height: 210px; }
 .band h2 { color: #fff; font-size: clamp(34px, 5vw, 60px); font-weight: 700; line-height: 1.02; margin-top: 12px; max-width: 13em; text-wrap: balance; }
 .band p { color: #b6d0ce; font-size: 19px; margin-top: 18px; max-width: 34em; text-wrap: balance; }
 .band .btn { margin-top: 32px; }
@@ -723,4 +723,65 @@ p.form-error.card { margin-top: 0; background: var(--bad-50); border-color: #f2c
   .your-numbers table { width: 100%; border-collapse: collapse; font-size: 11pt; }
   .your-numbers td { padding: 4px 0; border-bottom: 1px solid #ccc; }
   .your-numbers td:last-child { text-align: right; }
+}
+
+/* ---------- forecasts and models ---------- */
+
+/* A forecast's likely range, shaded behind the most likely line. */
+.chart .area.range { fill: var(--peacock); opacity: 0.16; }
+.chart .zero { stroke: var(--bad); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.chart .key.range { background: var(--peacock); opacity: 0.3; height: 10px; border-radius: 3px; }
+
+/* A breakdown as horizontal bars. */
+.chart.bars ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.chart.bars li { display: grid; grid-template-columns: minmax(8em, 11em) 1fr auto; align-items: center; gap: 12px; font-size: 15px; }
+.bar-label { line-height: 1.25; }
+.bar-label small { display: block; color: var(--muted); font-size: 13px; }
+.bar-track { height: 12px; background: var(--mist); border-radius: 6px; overflow: hidden; }
+.bar-track i { display: block; height: 100%; background: var(--peacock); border-radius: 6px; }
+.bar-value { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; min-width: 5.5em; }
+@media (max-width: 480px) { .chart.bars li { grid-template-columns: 1fr auto; } .bar-track { grid-column: 1 / -1; grid-row: 2; } }
+
+/* The paste box for statements and messages. */
+.longtext-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.field textarea {
+  width: 100%; min-height: 120px; padding: 12px 14px; font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--field); border-radius: var(--r-sm); resize: vertical; white-space: pre; overflow-x: auto;
+}
+.field textarea:focus { outline: none; border-color: var(--peacock); box-shadow: 0 0 0 3px var(--peacock-50); }
+.field textarea.invalid { border-color: var(--bad); }
+.file-btn { position: relative; font-size: 15px; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.file-btn:focus-within { outline: 2px solid var(--peacock); outline-offset: 2px; border-radius: 6px; }
+
+.btn-small { height: 38px; padding: 0 14px; font-size: 15px; border-radius: 10px; }
+
+/* Whether the open-source model has loaded. */
+.model-status { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.model-status.ready { color: var(--good); }
+.model-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--peacock); animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 0.25; } to { opacity: 1; } }
+
+/* The town's forecast drawing: a dashed column for the month the model predicts. */
+:is(.town svg, svg.mini) .ghost polygon { stroke-dasharray: 4 3; }
+:is(.town svg, svg.mini) polyline.trend { fill: none; stroke: var(--marigold, #f4a51c); stroke-width: 2.5; stroke-dasharray: none; }
+:is(.town svg, svg.mini) .trend-dot { stroke: #24474a; }
+
+/* The home page's model band. */
+.model-cards { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 16px; width: 100%; max-width: 1100px; text-align: left; }
+@media (min-width: 860px) { .model-cards { grid-template-columns: repeat(3, 1fr); } }
+.model-cards li { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--r); padding: 24px; display: grid; align-content: start; gap: 8px; }
+.model-cards svg { color: #7ee0b0; }
+.model-cards h3 { color: #fff; font-size: 21px; font-weight: 700; }
+.band .model-cards p { margin: 0; font-size: 16px; color: #b6d0ce; max-width: none; text-wrap: pretty; }
+.model-cards strong { display: block; margin-top: 10px; font-size: 40px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.model-cards span { color: #b6d0ce; font-size: 15px; }
+
+/* How TaxIQ works: the model table reads across four columns. */
+.models th[scope="row"] { color: var(--ink); font-size: 16px; font-weight: 700; white-space: nowrap; }
+.models td:last-child { white-space: normal; }
+@media (max-width: 760px) {
+  .models thead { display: none; }
+  .models tr { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .models th, .models td { border: 0; padding: 0; }
 }

@@ -1,4 +1,5 @@
 import { Icon } from "../components/Icon";
+import { useExample } from "./Home";
 
 const REPO = "https://github.com/piyushk-dev/taxiq";
 
@@ -14,20 +15,39 @@ const RULES: [string, string][] = [
 ];
 
 export function About() {
+  const m = useExample()?.models;
+  const pc = (v: number | undefined) => (v == null ? "–" : `${Math.round(v)}%`);
+  const MODELS: [string, string, string, string][] = [
+    ["Investing forecast", "What a SIP, a goal or a retirement fund can grow to, and the chance of getting there",
+      `A bootstrap simulation: each answer builds ${(m?.forecast.futures ?? 2000).toLocaleString("en-IN")} futures from real Nifty 50 years (${m?.forecast.first ?? 2000} to ${m?.forecast.last ?? 2024}), drawn in random order. The FD part earns a fixed rate.`,
+      "A check against the exact FD formula when the mix is all FDs. The same inputs always give the same answer."],
+    ["Payment categories", "Which category each line of a bank statement belongs to",
+      `Naive Bayes on words and three-letter groups, trained on ${m?.spending.descriptions.toLocaleString("en-IN") ?? "5,000"} descriptions from ${m?.spending.merchants ?? 300} Indian shops and payees in real bank formats.`,
+      `${pc(m?.spending.seen_accuracy)} right on new descriptions from known shops, ${pc(m?.spending.unseen_accuracy)} on shops held back from training.`],
+    ["Spending forecast", "Next month's spending, by category, with a likely range",
+      "Repeating payments carry over at their usual amount. The rest is a weighted average of your recent months, newest counting most. An isolation forest finds one-off payments and leaves them out.",
+      "Worked cases in the test suite."],
+    ["Cash-flow forecast", "Your balance day by day, the chance it runs short, and which EMI is at risk",
+      "1,000 simulated months. Salary and repeating payments land on their usual day; day-to-day spending comes from real weeks of your statement, drawn at random.",
+      "Worked cases in the test suite, including a balance that cannot run short."],
+    ["Scam messages", "The chance a message is a scam, and the words that gave it away",
+      `Two models, averaged: TaxIQ's own logistic regression on words and word pairs, and the open-source all-MiniLM-L6-v2 sentence model with a logistic regression on top. Both learnt from ${m?.messages.messages ?? 206} Indian messages. Hard signs, such as a request for an OTP, always count as a scam.`,
+      `5-fold tests on messages held back from training: own model ${pc(m?.messages.own_accuracy)}, open-source ${pc(m?.messages.open_accuracy)}, both ${pc(m?.messages.both_accuracy)}. Together they caught ${pc(m?.messages.both_recall)} of scams.`],
+  ];
   return (
     <div className="wrap page about">
       <header className="page-head plain">
         <div>
           <h1>How TaxIQ works</h1>
-          <p className="lead">TaxIQ answers money questions for Indian families. You pick what is going on, type a few numbers, and get the answer, the working behind it, and what to do next.</p>
+          <p className="lead">TaxIQ forecasts money for Indian families. Its models predict spending, cash flow, investments and scam messages, and every answer shows how sure it is, the working behind it, and what to do next.</p>
         </div>
       </header>
 
       <div className="about-grid">
         <section className="card">
-          <Icon name="lock" size={24} />
-          <h2>Your numbers stay with you</h2>
-          <p>The calculator downloads to your browser once and runs there. Nothing you type is sent to us or anyone else. My money is kept in this browser; you can save a copy as a file.</p>
+          <Icon name="trend" size={24} />
+          <h2>Forecasts, not promises</h2>
+          <p>A forecast gives a likely amount and a range, because no one knows the future. Each model was tested on data it had not seen, and the results are below.</p>
         </section>
         <section className="card">
           <Icon name="checkCircle" size={24} />
@@ -40,6 +60,15 @@ export function About() {
           <p>TaxIQ does not sell or recommend any fund, policy or loan, and earns nothing from what you choose. It compares only the options you enter.</p>
         </section>
       </div>
+
+      <section className="card rules models" id="models">
+        <h2>The models</h2>
+        <table>
+          <thead><tr><th scope="col">Model</th><th scope="col">What it predicts</th><th scope="col">How it works</th><th scope="col">How it was tested</th></tr></thead>
+          <tbody>{MODELS.map(([name, what, how, test]) => <tr key={name}><th scope="row">{name}</th><td>{what}</td><td>{how}</td><td>{test}</td></tr>)}</tbody>
+        </table>
+        <p className="muted">The models run in your browser. The open-source model downloads once (about 23 MB). The training code and data are in the repository: scripts/train_models.py and data/messages.tsv.</p>
+      </section>
 
       <section className="card rules">
         <h2>Rules the answers follow</h2>

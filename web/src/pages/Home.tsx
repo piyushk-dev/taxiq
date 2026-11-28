@@ -8,12 +8,19 @@ import { GROUPS } from "../situations";
 import { useMoneyFile } from "../store";
 import type { Answer } from "../types";
 
-function useExample(): Answer | null {
-  const [example, setExample] = useState<Answer | null>(null);
+export interface ModelCards {
+  messages: { messages: number; own_accuracy: number; open_accuracy: number; both_accuracy: number; both_recall: number; scams: number };
+  spending: { seen_accuracy: number; unseen_accuracy: number; merchants: number; descriptions: number };
+  forecast: { futures: number; first: number; last: number };
+}
+
+/** The home page's sample forecast and the models' test results, both written by the engine build. */
+export function useExample(): { answer: Answer; models: ModelCards } | null {
+  const [example, setExample] = useState<{ answer: Answer; models: ModelCards } | null>(null);
   useEffect(() => {
     fetch(import.meta.env.BASE_URL + "engine/example.json")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setExample(d.answer))
+      .then((d) => d && setExample({ answer: d.answer, models: d.models }))
       .catch(() => {});
   }, []);
   return example;
@@ -42,28 +49,6 @@ function Attention() {
   );
 }
 
-function PrivacyArt() {
-  return (
-    <svg className="band-art" viewBox="0 0 240 240" aria-hidden="true">
-      <defs>
-        <radialGradient id="glow">
-          <stop offset="0" stopColor="#21a3a3" stopOpacity="0.55" />
-          <stop offset="0.6" stopColor="#0b6b70" stopOpacity="0.18" />
-          <stop offset="1" stopColor="#0b6b70" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="120" cy="120" r="118" fill="url(#glow)" />
-      <rect x="78" y="34" width="84" height="172" rx="16" fill="#0d3a3e" stroke="#5fc3bd" strokeWidth="2.5" />
-      <circle cx="120" cy="47" r="3" fill="#5fc3bd" />
-      <rect x="104" y="194" width="32" height="3" rx="1.5" fill="#5fc3bd" />
-      <rect x="99" y="112" width="42" height="34" rx="6" fill="#f4a51c" />
-      <path d="M107 112v-9a13 13 0 0 1 26 0v9" fill="none" stroke="#f4a51c" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="120" cy="127" r="4.5" fill="#0d3a3e" />
-      <rect x="118" y="129" width="4" height="9" rx="2" fill="#0d3a3e" />
-    </svg>
-  );
-}
-
 export function Home() {
   const example = useExample();
   return (
@@ -73,18 +58,16 @@ export function Home() {
       <section className="hero">
         <div className="hero-inner">
           <div className="hero-text">
-            <h1>Check hospital bills, loans, policies and scam calls</h1>
-            <p className="lead">Type the numbers from your papers. TaxIQ shows what you pay, how it is worked out, and what to do next.</p>
+            <h1>Forecast your spending, savings and investments</h1>
+            <p className="lead">Paste a bank statement or type a few numbers. TaxIQ's models predict next month's spending, your balance before payday, what a SIP can grow to, and whether a message is a scam.</p>
             <div className="hero-actions">
-              <button type="button" className="btn btn-primary btn-big" onClick={() => document.getElementById("situations")?.scrollIntoView({ behavior: "smooth" })}>
-                Pick your situation
-              </button>
-              <a className="btn btn-quiet btn-big" href="#/money">Open My money</a>
+              <a className="btn btn-primary btn-big" href="#/s/forecast">Forecast my spending</a>
+              <a className="btn btn-quiet btn-big" href="#/s/invest">Forecast a SIP</a>
             </div>
             <ul className="hero-facts">
-              <li><Icon name="checkCircle" size={18} /> Free, with no sign-up</li>
-              <li><Icon name="lock" size={18} /> Runs on your device</li>
-              <li><Icon name="book" size={18} /> Uses IRDAI and RBI rules</li>
+              <li><Icon name="trend" size={18} /> Every forecast shows how sure it is</li>
+              <li><Icon name="checkCircle" size={18} /> Models tested on data they had not seen</li>
+              <li><Icon name="book" size={18} /> Free, with no sign-up</li>
             </ul>
           </div>
           <div className="hero-town">
@@ -94,7 +77,7 @@ export function Home() {
       </section>
 
       <section className="situations wrap" id="situations" aria-labelledby="situations-title">
-        <h2 id="situations-title" className="section-title">What is going on?</h2>
+        <h2 id="situations-title" className="section-title">What do you want to know?</h2>
         <div className="groups">
           {GROUPS.map((g) => (
             <section className="group" key={g.title} aria-labelledby={`g-${g.title}`}>
@@ -122,32 +105,51 @@ export function Home() {
           <div className="device" aria-hidden="true">
             <div className="device-screen">
               <span className="device-hole" />
-              <div className="device-bar"><Icon name="arrowLeft" size={16} /> Someone is in hospital</div>
+              <div className="device-bar"><Icon name="arrowLeft" size={16} /> What will my investments grow to?</div>
               <div className="device-body">
-                {example ? <AnswerCard answer={example} compact /> : <div className="answer skeleton" />}
+                {example ? <AnswerCard answer={example.answer} compact /> : <div className="answer skeleton" />}
               </div>
               <span className="device-gesture" />
             </div>
           </div>
           <div className="showcase-text">
-            <h2 id="showcase-title" className="section-title">Every answer shows its working</h2>
-            <p className="lead">Four days in hospital, a ₹2,18,000 bill, and a room above the policy's limit. This is what TaxIQ tells the family.</p>
+            <h2 id="showcase-title" className="section-title">Every forecast shows how sure it is</h2>
+            <p className="lead">₹10,000 a month for 15 years, raised 10% each year. This is what the investing model says.</p>
             <ol className="gets">
-              <li><strong>The answer first.</strong> One sentence with what you pay.</li>
-              <li><strong>The working.</strong> Each part of the bill, what the insurer cuts, and the rule behind it.</li>
-              <li><strong>The next step.</strong> What to ask the hospital, and where to complain if the insurer pays less.</li>
+              <li><strong>The likely amount.</strong> Half of the simulated futures end above it and half below.</li>
+              <li><strong>A bad case and a good case.</strong> 1 in 10 futures end below the bad case, and 1 in 10 above the good case.</li>
+              <li><strong>The working.</strong> The years the model replayed, your mix, and the worst year in the data.</li>
             </ol>
-            <a className="btn btn-primary" href="#/s/hospital">Check your own bill</a>
+            <a className="btn btn-primary" href="#/s/invest">Forecast your own SIP</a>
           </div>
         </div>
       </section>
 
       <section className="band" aria-labelledby="band-title">
         <div className="wrap band-inner">
-          <PrivacyArt />
-          <h2 id="band-title">Your numbers never leave your device</h2>
-          <p>The calculator runs inside your browser. There is no sign-up and nothing to buy, and TaxIQ earns nothing from what you choose.</p>
-          <a className="btn btn-light" href="#/money">Start My money</a>
+          <h2 id="band-title">How TaxIQ predicts</h2>
+          <p>Each forecast comes from a model built on Indian data, and each model is tested on data it had not seen.</p>
+          <ul className="model-cards">
+            <li>
+              <Icon name="chart" size={24} />
+              <h3>Investing</h3>
+              <p>Replays real Nifty 50 years from {example?.models.forecast.first ?? 2000} to {example?.models.forecast.last ?? 2024} in random order, for a range of futures instead of one guess.</p>
+              <strong>{(example?.models.forecast.futures ?? 2000).toLocaleString("en-IN")}</strong><span>futures for each answer</span>
+            </li>
+            <li>
+              <Icon name="trend" size={24} />
+              <h3>Spending and balance</h3>
+              <p>A naive Bayes model sorts each payment. A simulation of 1,000 months predicts your balance day by day. An isolation forest flags odd payments.</p>
+              <strong>{example ? `${Math.round(example.models.spending.seen_accuracy)}%` : "–"}</strong><span>of payments sorted right at shops it knows</span>
+            </li>
+            <li>
+              <Icon name="shield" size={24} />
+              <h3>Scam messages</h3>
+              <p>An open-source language model (MiniLM) and TaxIQ's own model read each message. Both learnt from {example?.models.messages.messages ?? 200} Indian messages.</p>
+              <strong>{example ? `${Math.round(example.models.messages.both_accuracy)}%` : "–"}</strong><span>right on messages they had not seen</span>
+            </li>
+          </ul>
+          <a className="btn btn-light" href="#/about">How the models work</a>
         </div>
       </section>
     </>

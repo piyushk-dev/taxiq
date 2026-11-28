@@ -7,11 +7,11 @@ const REPO = "https://github.com/piyushk-dev/taxiq";
 
 // The features most people come for, as Groww lists its products. Everything else is under More.
 const MAIN: [string, string][] = [
+  ["forecast", "Money forecast"],
+  ["invest", "Investing"],
+  ["scam", "Scam check"],
   ["hospital", "Hospital bills"],
   ["debts", "Loans and cards"],
-  ["policy", "Policies"],
-  ["scam", "Scam check"],
-  ["save", "Savings"],
 ];
 
 export function Header({ page, current }: { page: string; current?: string }) {
@@ -104,7 +104,7 @@ export function Footer() {
         <div className="footer-grid">
           <div className="footer-brand">
             <Logo />
-            <p>TaxIQ works out hospital bills, loans, policies and savings for Indian families. An open-source mini project at IIIT Lucknow.</p>
+            <p>TaxIQ forecasts spending, savings and investments, and checks hospital bills, loans and scam messages for Indian families. An open-source mini project at IIIT Lucknow.</p>
           </div>
           {GROUPS.map((g) => (
             <nav key={g.title} aria-label={g.title}>

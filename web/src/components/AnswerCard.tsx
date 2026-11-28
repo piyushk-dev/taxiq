@@ -77,7 +77,7 @@ export function AnswerSummary({ answer: a, compact = false, sample = false, onEd
   return (
     <>
       {sample ? (
-        <p className="verdict"><Icon name="info" size={18} /><span>Sample answer. Change the numbers to yours.</span></p>
+        <p className="verdict"><Icon name="info" size={18} /><span>Sample answer, worked out from the sample.</span></p>
       ) : (
         <p className="verdict"><Icon name={v.icon} size={18} /><span>{v.label}</span></p>
       )}

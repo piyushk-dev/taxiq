@@ -8,7 +8,7 @@ import { Situation } from "./pages/Situation";
 import { useRoute, useScrollTop } from "./router";
 import { SITUATIONS } from "./situations";
 
-const TITLE = "TaxIQ: check hospital bills, loans, policies and scams";
+const TITLE = "TaxIQ: forecast your spending, savings and investments";
 
 /** If a page breaks, say so plainly and offer a way out, instead of a blank screen. */
 class Fallback extends Component<{ children: ReactNode; page: string }, { broken: boolean }> {
