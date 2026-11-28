@@ -3,14 +3,29 @@ import { go } from "../router";
 import { ALL, type Situation } from "../situations";
 import { Icon } from "./Icon";
 
+// Words too common to tell situations apart.
+const SKIP = new Set(["i", "a", "an", "the", "my", "me", "is", "in", "on", "of", "to", "for", "and", "or", "it", "was", "got", "has", "have", "what", "how", "ka", "ki", "ke", "hai", "mera", "meri", "mere"]);
+
+// Hindi and everyday words people type, and the words the situations use.
+const ALSO: Record<string, string> = {
+  bima: "insurance policy", beema: "insurance policy", paisa: "money", paise: "money", karz: "loan debt", karza: "loan debt",
+  kist: "emi", byaj: "interest rate", naukri: "salary job", tankhwah: "salary", vetan: "salary", ilaaj: "hospital",
+  dawai: "hospital", bimari: "hospital", ghar: "home", makaan: "home", shaadi: "wedding", bachat: "save", nivesh: "invest",
+  dhokha: "scam fraud", thagi: "scam fraud", papa: "parents family", mummy: "parents family", father: "parents family",
+  mother: "parents family", dad: "parents family", mom: "parents family", rejected: "claim cut", denied: "claim cut",
+  courier: "parcel scam", arrest: "digital arrest scam", police: "scam", sms: "message scam", whatsapp: "message scam",
+  budget: "spending forecast", expense: "spending", expenses: "spending", kharcha: "spending", stock: "invest shares",
+  shares: "invest", mf: "mutual fund sip", predict: "forecast", prediction: "forecast",
+};
+
 function score(s: Situation, words: string[]): number {
   const title = s.title.toLowerCase();
   const rest = `${s.lead} ${s.keywords} ${s.tabs.map((t) => t.label ?? "").join(" ")}`.toLowerCase();
   let total = 0;
   for (const w of words) {
-    if (title.includes(w)) total += 3;
-    else if (rest.includes(w)) total += 1;
-    else return 0;
+    const forms = [w, ...(ALSO[w]?.split(" ") ?? [])];
+    if (forms.some((x) => title.includes(x))) total += 3;
+    else if (forms.some((x) => rest.includes(x))) total += 1;
   }
   return total;
 }
@@ -24,7 +39,7 @@ export function Search({ onDone }: { onDone?: () => void }) {
   const id = useId();
 
   const hits = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = q.toLowerCase().split(/[^a-z0-9\u0900-\u097f]+/).filter((w) => w.length > 1 && !SKIP.has(w));
     if (!words.length) return [];
     return ALL.map((s) => [s, score(s, words)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s]) => s);
   }, [q]);
@@ -76,7 +91,7 @@ export function Search({ onDone }: { onDone?: () => void }) {
       <kbd className="search-key" aria-hidden="true">/</kbd>
       {showList && (
         <ul className="search-list" id={`${id}-list`} role="listbox" aria-label="Situations">
-          {hits.length === 0 && <li className="search-none">Nothing found. TaxIQ does not file tax returns. Try words like policy, EMI, hospital or OTP.</li>}
+          {hits.length === 0 && <li className="search-none">Nothing found. Try words like spending, SIP, hospital, EMI or OTP.</li>}
           {hits.map((s, i) => (
             <li key={s.id} id={`${id}-${s.id}`} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setAt(i)}>
               <Icon name={s.icon} size={20} />
