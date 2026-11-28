@@ -182,6 +182,11 @@ function ResultBar({ answer, sample, target }: { answer: Answer; sample: boolean
     io.observe(el);
     return () => io.disconnect();
   }, [target]);
+  // Room under the form, so the bar never covers the last boxes.
+  useEffect(() => {
+    document.body.classList.toggle("has-result-bar", !hidden);
+    return () => document.body.classList.remove("has-result-bar");
+  }, [hidden]);
   if (hidden) return null;
   const tone = sample ? "neutral" : answer.tone;
   return (

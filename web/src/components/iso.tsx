@@ -504,7 +504,7 @@ function Forecast(ox: number, oy: number) {
       <Person x={ox + 2.0} y={oy + 6.9} color={C.coral} />
       <Person x={ox + 2.8} y={oy + 7.2} color={C.marigoldDark} />
       <Tree x={ox + 7.2} y={oy + 7.0} />
-      <Tree x={ox + 0.8} y={oy + 1.0} kind="gold" />
+      <Tree x={ox + 7.1} y={oy + 1.4} kind="gold" />
     </>
   );
 }
