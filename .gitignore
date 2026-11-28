@@ -21,3 +21,9 @@ bench/data/*.jsonl
 # Never commit real taxpayer documents. Keep them here, outside git.
 private/
 *.real.json
+
+
+# Built by scripts/build_engine.py and vite
+web/public/engine/
+web/node_modules/
+web/dist/
