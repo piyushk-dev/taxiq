@@ -435,4 +435,95 @@ def test_cash_flow_sees_the_emi_before_salary():
     assert 0.05 <= a.data["short_chance"] < 0.5
     assert any("Bajaj Finance" in s.text for s in a.steps)
     safe = spending.cash_flow(SAMPLE_STATEMENT, balance_now=1_50_000)
-    assert safe.data["short_chance"] == 0 and safe.tone == "good"
+    assert safe.data["short_chance"] == 0 and safe.tone == "neutral"
+
+
+def test_cash_flow_when_the_balance_is_already_below_the_minimum():
+    a = spending.cash_flow(SAMPLE_STATEMENT, balance_now=2_000, keep_minimum=5_000)
+    assert a.headline.startswith("Your balance of ₹2,000 is already below your minimum") and a.tone == "bad"
+
+
+def test_lowest_balance_is_never_rounded_up():
+    a = spending.cash_flow(SAMPLE_STATEMENT)
+    shown = next(f.value for f in a.figures if f.label == "Lowest balance, most likely")
+    assert float(shown.replace("about ", "").replace("₹", "").replace(",", "").replace("−", "-")) <= a.data["lowest_mid"]
+
+
+ROWS = """Txn Date,Description,Debit,Credit,Balance
+01/10/2026,NEFT CR ACME TECHNOLOGIES SALARY,,60000,80000
+02/10/2026,IMPS RAMESH KUMAR RENT,15000,,65000
+04/10/2026,UPI/DR/1/SWIGGY/HDFC/swiggy@icici/Payment,900,,64100
+06/10/2026,UPI/DR/2/BIGBASKET/HDFC/bigbasket@axl/Payment,2400,,61700
+09/10/2026,UPI/DR/3/ZOMATO/HDFC/zomato@hdfcbank/Payment,700,,61000
+12/10/2026,UPI/DR/4/RAPIDO/HDFC/rapido@ybl/Payment,300,,60700
+15/10/2026,BIL/ONL/5/HDFC CARD PAYMENT,12000,,48700
+18/10/2026,UPI/CR/6/MUM/SBIN/mum@oksbi/Gift,,5000,53700
+20/10/2026,UPI/DR/7/BLINKIT/HDFC/blinkit@hdfcbank/Payment,1100,,52600
+24/10/2026,UPI/DR/8/SWIGGY/HDFC/swiggy@icici/Payment,800,,51800
+28/10/2026,UPI/DR/9/DMART/HDFC/dmart@icici/Payment,2600,,49200
+01/11/2026,NEFT CR ACME TECHNOLOGIES SALARY,,60000,109200
+02/11/2026,IMPS RAMESH KUMAR RENT,15000,,94200
+05/11/2026,UPI/DR/10/SWIGGY/HDFC/swiggy@icici/Payment,950,,93250
+08/11/2026,UPI/DR/11/BIGBASKET/HDFC/bigbasket@axl/Payment,2500,,90750
+12/11/2026,BIL/ONL/12/SBI CARD PAYMENT,9000,,81750
+14/11/2026,UPI/DR/13/ZOMATO/HDFC/zomato@hdfcbank/Payment,650,,81100
+"""
+
+
+def test_spending_forecast_uses_the_part_month_and_says_so():
+    a = spending.spending_forecast(ROWS)
+    assert "October and the first 14 days of November" in a.headline
+    assert a.data["months_used"] == 2
+    assert 9_000 <= a.data["by_category"]["card"] <= 12_000  # both card bills count
+    assert "rough range" in next(f.note for f in a.figures if f.label == "Likely range")
+
+
+def test_one_off_gift_is_not_income():
+    a = spending.spending_forecast(ROWS)
+    assert a.data["income"] == 60_000
+
+
+def test_card_bills_keep_the_bank_name():
+    a = spending.spending_forecast(SAMPLE_STATEMENT)
+    names = " ".join(w.label for w in spending.cash_flow(SAMPLE_STATEMENT).working)
+    assert "Debit" not in names and "Atm Wdl" not in names
+    assert "Check that you still use" in " ".join(s.text for s in a.steps)
+    assert not any("Ramesh" in s.text for s in a.steps)  # never tell people to stop the rent
+
+
+def test_job_offer_on_whatsapp_is_a_hard_sign():
+    a = messages.message_check("Hi, this is Neha from HR. We have a part time job, salary 8k-15k weekly. "
+                               "Just like YouTube videos. Contact wa.me/919812345670")
+    assert a.tone == "bad" and a.data["hard"] == 1
+
+
+def test_low_scores_never_say_the_message_is_safe():
+    a = messages.message_check("Dear customer, Rs 2,500 debited from A/c XX1234 on 12-Nov. Not you? Call 1800-1234-5678. -SBI")
+    assert a.tone == "neutral" and "safe" not in a.headline and "normal" not in a.headline
+
+
+def test_giveaway_words_skip_common_words():
+    a = messages.message_check("Your electricity will be disconnected tonight at 9.30 pm to avoid this call officer 9876543210 immediately")
+    gave = next(f for f in a.facts if f.startswith("What gave it away"))
+    assert "will be" not in gave and "avoid" not in gave
+
+
+def test_short_goal_leads_with_fds_when_they_cost_less():
+    a = grow.goal_answer(8_00_000, 4, goal_name="a car")
+    assert a.data["fd_first"] and "in FDs or RDs" in a.headline
+
+
+def test_long_goal_keeps_shares():
+    a = grow.goal_answer(25_00_000, 12, goal_name="college")
+    assert not a.data["fd_first"] and "3 in 4 chance" in a.headline
+
+
+def test_real_return_wording_for_losses_and_short_periods():
+    assert "lost" in grow.real_return(1_00_000, 36, 3_500).headline
+    short = grow.real_return(85_000, 8, 10_000)
+    assert short.headline == "In 8 months your investment grew by 6.2%."
+
+
+def test_backtest_on_held_out_years():
+    inside, runs = forecast.backtest(5)
+    assert runs == 21 and inside >= 15  # the 8 in 10 range holds on years the model did not see
