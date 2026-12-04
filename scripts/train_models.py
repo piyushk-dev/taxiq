@@ -435,7 +435,7 @@ def train_next_month() -> None:
         inside["average"] += guess["average"] - half <= actual <= guess["average"] + half
     pct = lambda k: 100 * err[k][0] / err[k][1]  # noqa: E731
 
-    # How big the festival rise is in the generated households, to compare with RBI and NPCI data.
+    # How big the festival rise is in the generated households, to compare with NPCI data.
     months = month_list()
     sep, octo = months.index((2025, 9)), months.index((2025, 10))
     spend = lambda i: sum(sum(v for c, v in home[i].items() if c not in ("card", "education", "insurance")) for home in homes)  # noqa: E731
@@ -452,7 +452,7 @@ def train_next_month() -> None:
     print(f"  error with 3 months or less, model  {ev['short_model_error']:.1f}%   (weighted average {ev['short_average_error']:.1f}%)")
     print(f"  error in festival months, model     {ev['festival_model_error']:.1f}%   (weighted average {ev['festival_average_error']:.1f}%)")
     print(f"  months inside the 8 in 10 range     {ev['range_inside']:.1f}%   (old range {ev['average_range_inside']:.1f}%)")
-    print(f"  festival rise, Sep to Oct 2025      {rise:.1f}%   (RBI cards Oct 2024: 14.5%, NPCI UPI Oct 2025: 9.6%)")
+    print(f"  festival rise, Sep to Oct 2025      {rise:.1f}%   (NPCI UPI Oct 2025: 9.6%)")
     print(f"  range scaled by                     {widen:.3f} (conformal calibration)")
 
     # The app runs the tested trees without scikit-learn. Check that it gets the same numbers.

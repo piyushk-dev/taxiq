@@ -2,8 +2,8 @@
 
 Each household gets an income, its own spending mix and its own habits. Its spending then
 follows patterns seen in Indian payments data and everyday life:
-- Festival season. In October 2024 credit card spending rose 14.5% over September (RBI), and
-  in October 2025 the value of UPI payments rose 9.6% (NPCI). Here shopping, gifts, eating out and travel
+- Festival season. In October 2025 the value of UPI payments rose 9.6% over September (NPCI).
+  Here shopping, gifts, eating out and travel
   rise in the three weeks before Diwali. `train_models.py` prints the rise this gives.
 - School fees at the start of the school year in April, and smaller parts in July and October.
 - An insurance premium once a year, most often from January to March, before the tax year ends.

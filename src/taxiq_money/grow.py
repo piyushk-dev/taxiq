@@ -14,8 +14,8 @@ from taxiq_money.answer import Answer, months_text, need, optional, pct, rupees,
 
 ASSUMPTION = "The past is not a promise. Markets can do worse than anything in the data."
 MODEL = (f"TaxIQ simulated {fc.FUTURES:,} futures. Each one is built from real Nifty 50 years "
-         f"({fc.FIRST} to {fc.LAST}, with about {fc.DIVIDENDS:g}% dividends), drawn at random. The rest of the money earns the FD rate.")
-NO_TAX = "Tax and fund charges are not counted. An index fund costs about 0.1% to 0.5% a year."
+         f"({fc.FIRST} to {fc.LAST}, plus {fc.DIVIDENDS:g}% a year for dividends), drawn at random. The rest of the money earns the FD rate.")
+NO_TAX = "Tax and fund charges are not counted. A fund's yearly charge, its expense ratio, lowers the result."
 NSE = ("NSE Indices: Nifty 50 history", "https://www.niftyindices.com/reports/historical-data")
 
 
@@ -130,7 +130,8 @@ def sip_answer(monthly_amount: float, years: float, shares_pct="auto", outlook: 
     lo, mid, hi, put = f.low[-1], f.mid[-1], f.high[-1], f.invested[-1]
     loss = 1 - f.chance_at_least(put)
     short_and_risky = shares > 0 and years < 3
-    a = Answer("Investing forecast", f"{rupees(monthly_amount)} a month for {months_text(years * 12)} will most likely grow to {short_rupees(mid)}.",
+    raised = f", raised {pct(step_up_pct)} each year," if step_up_pct else ""
+    a = Answer("Investing forecast", f"{rupees(monthly_amount)} a month{raised} for {months_text(years * 12)} will most likely grow to {short_rupees(mid)}.",
                tone="warn" if short_and_risky else "neutral")
     a.figure("Bad case", short_rupees(lo), "1 in 10 futures end lower")
     a.figure("Good case", short_rupees(hi), "1 in 10 futures end higher")

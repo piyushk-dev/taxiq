@@ -553,9 +553,9 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     unsure = sum(1 for t in r.debits if t.sure < 0.5)
     a.work("Sorted by the payment model", f"{len(r.debits) - unsure} of {len(r.debits)}", f"{unsure} with low confidence" if unsure else "all with good confidence")
     for c in order:
-        a.work(LABELS[c], rupees(forecast[c]), f"plain average {rupees(plain[c])}, usually {rupees(usual[c])} a month")
+        a.work(LABELS[c], rupees(forecast[c]), f"weighted average {rupees(plain[c])}, usually {rupees(usual[c])} a month")
     part = any(r.cover[m][0] < 25 for m in used)
-    a.work("Plain average of your months", rupees(plain_total), "newest month counting most"
+    a.work("Weighted average of your months", rupees(plain_total), "newest month counting most"
            + ("; a part month is scaled up to a whole month" if part else ""))
     a.work("Method", "gradient-boosted trees", f"{N['trees']} trees per quantile, trained on {N['households']:,} generated Indian households. "
            "Repeating payments carry over at their usual amount")
@@ -576,21 +576,21 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
             now = sum(t.amount for t in debits if t.category == c and _month(t.date) == last)
             was = statistics.mean(sum(t.amount for t in debits if t.category == c and _month(t.date) == m) for m in before)
             if now > 1.4 * was and now - was > 2000:
-                a.changes.append(f"{LABELS[c]} went up from about {rupees(was)} to {rupees(now)} in {_month_name(last)}.")
+                a.facts.append(f"{LABELS[c]} went up from about {rupees(was)} to {rupees(now)} in {_month_name(last)}.")
     if left is not None and left < 0:
         a.warning = f"At this rate you spend {short_rupees(-left)} more than comes in each month."
     moved = sorted(((forecast[c] - plain[c], c) for c in learnt if abs(forecast[c] - plain[c]) >= max(1000.0, 0.1 * plain[c])),
                    key=lambda dc: -abs(dc[0]))
     for d, c in reversed(moved[:3]):
         why = _why(c, d, read_by_model.get(c))
-        a.facts.insert(0, f"The model expects {rupees(abs(d))} {'more' if d > 0 else 'less'} on {LABELS[c].lower()} than a plain average of your months"
+        a.facts.insert(0, f"The model expects {rupees(abs(d))} {'more' if d > 0 else 'less'} on {LABELS[c].lower()} than a weighted average of your months"
                           + (f": {why}." if why else "."))
     if festival_extra >= 500:
         d = dt.date(target[0], *nm.DIWALI[target[0]])
         a.facts.insert(0, f"Diwali is on {d.day} {d.strftime('%B')}. The model expects about {rupees(festival_extra)} more for the festival, "
                           "mostly shopping, gifts and eating out.")
-    a.facts.append(f"In tests on {N['test_households']} households it had not seen, the model's forecast of the total was off by "
-                   f"{_pc(N['model_error'])} on average, against {_pc(N['average_error'])} for a plain average. "
+    a.facts.append(f"In tests on {N['test_households']} households it had not seen, the model's forecast of spending, without rent, EMIs and SIPs, was off by "
+                   f"{_pc(N['model_error'])} on average, against {_pc(N['average_error'])} for a weighted average of past months. "
                    f"{_pc(N['range_inside'])} of months fell inside its range.")
     M = _model()
     a.facts.append(f"The model that sorts payments was right on {_pc(M.EVAL['seen_accuracy'])} of new descriptions from shops it knows, "
@@ -607,7 +607,7 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
 # ---------- will the balance last? ----------
 
 SIMULATIONS = 1000
-BOUNCE = "A bounced EMI or SIP usually costs ₹500 to ₹1,200 in bank and lender charges, and a bounced EMI can lower your credit score."
+BOUNCE = "A bounced EMI or SIP brings a charge from the bank and often another from the lender, and a bounced EMI can lower your credit score."
 
 
 def _on_day(day: int, d: dt.date) -> bool:

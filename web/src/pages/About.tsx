@@ -26,9 +26,9 @@ export function About() {
     ["Payment categories", "Which category each line of a bank statement belongs to",
       `A naive Bayes model: it learns which words and three-letter groups go with each category. Trained on ${m?.spending.descriptions.toLocaleString("en-IN") ?? "5,000"} descriptions from ${m?.spending.merchants ?? 300} Indian shops and payees in real bank formats.`,
       `${pc(m?.spending.seen_accuracy)} right on new descriptions from known shops, ${pc(m?.spending.unseen_accuracy)} on shops held back from training.`],
-    ["Spending forecast", "Next month's spending, by category, with a range that holds 8 in 10 months",
-      `Gradient-boosted trees (${n?.trees ?? 200} per quantile) adjust the weighted average of your months for patterns a plain average misses: the weeks before Diwali, a card bill after a busy month, school fees in April. They learnt from ${(n?.households ?? 2000).toLocaleString("en-IN")} generated households built on Indian spending patterns; the festival rise in them (${n?.festival_rise ?? 12}% from September to October) sits between RBI card data (14.5%) and NPCI UPI data (9.6%). The range is calibrated on separate households (conformal calibration). Repeating payments carry over; an isolation forest leaves one-offs out.`,
-      n ? `On ${n.test_households} households held back from training: error on next month's total ${pc(n.model_error)}, against ${pc(n.average_error)} for a plain average (${pc(n.festival_model_error)} against ${pc(n.festival_average_error)} in festival months). ${pc(n.range_inside)} of months fell inside the range, against ${pc(n.average_range_inside)} for the old range. Not yet tested on real statements.` : "–"],
+    ["Spending forecast", "Next month's spending, by category, with a range meant to hold 8 in 10 months",
+      `Gradient-boosted trees (${n?.trees ?? 200} per quantile) adjust the weighted average of your months for patterns an average misses: the weeks before Diwali, a card bill after a busy month, school fees in April. They learnt from ${(n?.households ?? 2000).toLocaleString("en-IN")} generated households built on Indian spending patterns. We set their festival effect so that the rise from September to October (${n?.festival_rise ?? 12}%) is close to the 9.6% rise in UPI payments by value in October 2025 (NPCI). The range is calibrated on separate households (conformal calibration). Repeating payments carry over; an isolation forest leaves one-offs out.`,
+      n ? `On ${n.test_households} households held back from training: error on next month's spending, without rent, EMIs and SIPs, ${pc(n.model_error)}, against ${pc(n.average_error)} for a weighted average of past months (${pc(n.festival_model_error)} against ${pc(n.festival_average_error)} in festival months). ${pc(n.range_inside)} of months fell inside the range, against ${pc(n.average_range_inside)} for the old range. Not yet tested on real statements.` : "–"],
     ["Cash-flow forecast", "Your balance day by day, the chance it runs short, and which EMI is at risk",
       "1,000 simulated months. Salary and repeating payments land on their usual day; day-to-day spending comes from real weeks of your statement, drawn at random.",
       "Worked cases in the test suite, including a balance that cannot run short."],
@@ -48,7 +48,7 @@ export function About() {
       <div className="about-grid">
         <section className="card">
           <Icon name="trend" size={24} />
-          <h2>Forecasts, not promises</h2>
+          <h2>Each forecast is a range</h2>
           <p>A forecast gives a likely amount and a range, because no one knows the future. The table below shows how each model was tested, and where the tests are still thin.</p>
         </section>
         <section className="card">

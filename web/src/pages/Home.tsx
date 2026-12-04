@@ -72,7 +72,7 @@ export function Home() {
             <p className="hero-urgent">Need help now? <a href="#/s/scam">Check a call or message for a scam</a>, or <a href="#/s/hospital">check a hospital bill</a>.</p>
             <ul className="hero-facts">
               <li><Icon name="trend" size={18} /> Every forecast shows how sure it is</li>
-              <li><Icon name="checkCircle" size={18} /> Models built on Indian data, with their test results shown</li>
+              <li><Icon name="checkCircle" size={18} /> Every model shows how it was tested</li>
               <li><Icon name="book" size={18} /> Free, with no sign-up</li>
             </ul>
           </div>
@@ -134,7 +134,7 @@ export function Home() {
       <section className="band" aria-labelledby="band-title">
         <div className="wrap band-inner">
           <h2 id="band-title">How TaxIQ predicts</h2>
-          <p>Each forecast comes from a model built on Indian data. Each model was tested on data it did not learn from, and the results are below.</p>
+          <p>Each forecast comes from a trained model. Each model was tested on data it did not learn from, and the results are below.</p>
           <ul className="model-cards">
             <li>
               <Icon name="chart" size={24} />
@@ -146,7 +146,7 @@ export function Home() {
               <Icon name="trend" size={24} />
               <h3>Spending and balance</h3>
               <p>Boosted trees learnt festival months, card bills and school fees from {(example?.models.next_month.households ?? 2000).toLocaleString("en-IN")} generated Indian households. A simulation of 1,000 months predicts your balance day by day.</p>
-              <strong>{example ? `${pc1(example.models.next_month.model_error)}` : "–"}</strong><span>error on next month's total in tests, against {example ? pc1(example.models.next_month.average_error) : "–"} for a plain average</span>
+              <strong>{example ? `${pc1(example.models.next_month.model_error)}` : "–"}</strong><span>error on next month's spending, without rent, EMIs and SIPs, in tests, against {example ? pc1(example.models.next_month.average_error) : "–"} for a weighted average</span>
             </li>
             <li>
               <Icon name="shield" size={24} />
