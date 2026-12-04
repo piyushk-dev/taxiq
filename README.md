@@ -2,6 +2,8 @@
 
 ## The product we build now
 
+Live site: https://taxiq-money.vercel.app
+
 TaxIQ forecasts money for Indian families. Its models predict next month's spending and the bank balance before payday, what a SIP can grow to and the chance of reaching a goal, and whether a message is a scam. It also checks hospital bills, loans, policies being sold and scam calls. Every answer shows how sure it is, the working, and what to do next. It sells nothing.
 
 | Model | What it predicts | How it works | Tested |
@@ -15,6 +17,7 @@ TaxIQ forecasts money for Indian families. Its models predict next month's spend
 - Train the models: `python scripts/train_models.py` (needs `onnxruntime tokenizers huggingface_hub numpy scikit-learn`). It prints every test result.
 - Product, research and where we stand: [docs/product.md](docs/product.md)
 - Run the app (React): [web/README.md](web/README.md)
+- Deploy the site to Vercel: `python scripts/deploy.py`
 - Engine: `src/taxiq_money`, tests in `tests/money`, MCP server `taxiq-money-mcp`
 
 The tax engine below was the first rule engine we built. It stays in the repo.

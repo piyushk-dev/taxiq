@@ -29,3 +29,5 @@ web/node_modules/
 web/dist/
 web/public/models/Xenova/
 web/public/ort/
+web/tsconfig.tsbuildinfo
+web/.vercel/
