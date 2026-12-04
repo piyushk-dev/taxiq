@@ -538,7 +538,7 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     elif left is not None and left < 0.1 * income:
         a.tone = "warn"
     N = nm._model().EVAL
-    a.figure("Likely range", f"{short_rupees(low)} to {short_rupees(high)}",
+    a.figure("Likely range", f"{short_rupees(math.floor(low / 100) * 100)} to {short_rupees(math.ceil(high / 100) * 100)}",
              "8 in 10 months should fall in this range" + (": only 1 month to learn from" if len(used) == 1 else ""))
     if income:
         a.figure("Money in a month", rupees(income), income_note)

@@ -41,7 +41,8 @@ WEAK = {"your", "this", "that", "with", "will", "have", "from", "dear", "please"
         "दिया", "किया", "गया", "आपका", "आपके", "आपको", "है", "हैं", "का", "की", "के", "को", "में", "से", "और", "यह", "कर", "करें", "लिए"}
 # Short words that make a word pair say nothing, such as "will be" or "to avoid".
 STOP = WEAK | {"to", "be", "is", "the", "of", "in", "on", "for", "and", "or", "you", "we", "it", "as", "at", "by", "an", "are", "was",
-               "has", "now", "get", "can", "may", "our", "us", "ka", "ki", "ke", "ko", "se", "aap", "hi", "if", "do", "so", "my", "me"}
+               "has", "now", "get", "can", "may", "our", "us", "ka", "ki", "ke", "ko", "se", "aap", "hi", "if", "do", "so", "my", "me",
+               "because", "since", "until", "while", "very", "all", "any"}
 
 NOT = r"(?<!not )(?<!never )(?<!n't )(?<!mat )"
 HARD = [
