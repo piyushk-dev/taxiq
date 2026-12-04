@@ -131,6 +131,7 @@ export function MyMoney() {
     kindOf(i.kind)?.label,
     i.nominee && `Nominee: ${i.nominee}`,
     i.emi && `${i.kind === "credit_card" ? "Minimum due" : "EMI"} ${rupees(i.emi)}`,
+    i.rate != null && `${i.rate}% interest a ${i.kind === "credit_card" ? "month" : "year"}`,
     i.date && `${i.kind === "fd" ? "Matures" : "Renews"} ${day(i.date)}`,
     i.kind === "health_cover" && i.covers?.length && `Covers ${i.covers.map((c) => file.people.find((p) => p.id === c)?.name).filter(Boolean).join(", ")}`,
   ].filter(Boolean).join(". ");

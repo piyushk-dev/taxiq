@@ -66,7 +66,7 @@ def first_salary(take_home: float, essentials: float, wants: float = 0, savings:
         a.changes.append(f"Spending ₹2,000 less on wants each month lets you start investing {months_text(sooner)} sooner.")
     a.changes.append(f"Raising the SIP by 10% with each pay rise makes it {short_rupees(grow.sip_value(surplus, return_pct, 10, 10)[0])} in 10 years.")
     a.step("Your employer's health cover ends the day you leave the job. Decide whether you want cover of your own.")
-    a.step("If anyone depends on your income, size your life cover under My family depends on my income.", link="#/m/family", link_label="My family depends on my income")
+    a.step("If anyone depends on your income, size your life cover under My family depends on my income.", link="#/s/family", link_label="My family depends on my income")
     a.step("Name a nominee on your bank account, EPF and every investment you start.")
     if card_debt:
         a.assumptions.append(loans.card_rule(card_rate_monthly))
@@ -205,7 +205,7 @@ def parents_retiring(corpus: float, monthly_need: float, monthly_pension: float 
             f"At {pct(return_pct + 1)} instead of {pct(return_pct)}, the money lasts "
             + ("for life." if math.isinf(extra_years) else f"{extra_years:.0f} more year{'s' if round(extra_years) != 1 else ''}, to age {age + better / 12:.0f}.")
         )
-    a.step("A big hospital bill comes out of this money unless their health cover pays it. Check their cover under Someone is in hospital.", link="#/m/hospital", link_label="Someone is in hospital")
+    a.step("A big hospital bill comes out of this money unless their health cover pays it. Check their cover under Someone is in hospital.", link="#/s/hospital", link_label="Someone is in hospital")
     a.step("Name a nominee on every account and deposit. List them in My money to see which ones are missing.", link="#/money", link_label="My money")
     a.facts.append("The Senior Citizens' Savings Scheme takes up to ₹30 lakh for each parent and pays interest every quarter.")
     a.assumptions.append(f"Their costs rise {pct(inflation_pct)} a year. The lump sum earns {pct(return_pct)} a year in a safe mix such as FDs and government schemes.")

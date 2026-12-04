@@ -95,6 +95,9 @@ def summary(file: dict, today: dt.date | None = None) -> Answer:
             own = sum(_num(i.get("value")) * {"asset": 1, "debt": -1}.get(KINDS[i["kind"]][1], 0) for i in mine)
             a.work(name, rupees(own), "has minus owes")
 
+    if by_kind.get("home_loan") and not by_kind.get("property"):
+        a.step("Add the home that the home loan is for, at its value today. Without it, TaxIQ counts the loan but not the home.")
+
     dated: list[tuple[str, str]] = []
     for i in items:
         d = i.get("date")
@@ -114,7 +117,7 @@ def summary(file: dict, today: dt.date | None = None) -> Answer:
     if by_kind.get("credit_card"):
         a.step(f"You owe {rupees(by_kind['credit_card'])} on credit cards at card interest. Clear it before you invest.")
     if take_home and emis / take_home > 0.5:
-        a.step(f"EMIs take {emis / take_home * 100:.0f}% of take-home pay. Make a plan under My EMIs or card bills feel heavy.", link="#/m/debts", link_label="My EMIs or card bills feel heavy")
+        a.step(f"EMIs take {emis / take_home * 100:.0f}% of take-home pay. Make a plan under My EMIs or card bills feel heavy.", link="#/s/debts", link_label="My EMIs or card bills feel heavy")
     if essentials and liquid / essentials < 6:
         a.step(f"Your bank balance and FDs cover {liquid / essentials:.1f} months of essentials. Build it to 6 months ({rupees(essentials * 6)}).")
     for i in items:

@@ -212,6 +212,30 @@ def test_money_file_flags_gaps_in_date_order():
     assert "listed for Father" in text and "listed for Mother" not in text
 
 
+def test_home_loan_without_the_home_asks_for_it():
+    file = {"schema": "taxiq/v1", "people": [{"id": "p1", "name": "You"}],
+            "items": [{"owner": "p1", "kind": "home_loan", "value": 32_00_000, "emi": 32_000}]}
+    assert any("Add the home" in s.text for s in household.summary(file, today=TODAY).steps)
+    file["items"].append({"owner": "p1", "kind": "property", "value": 60_00_000})
+    a = household.summary(file, today=TODAY)
+    assert not any("Add the home" in s.text for s in a.steps)
+    assert a.data["net"] == 28_00_000
+
+
+def test_engine_links_open_real_pages():
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    ids = set(re.findall(r'\bid: "([a-z-]+)"', (root / "web" / "src" / "situations.ts").read_text(encoding="utf-8")))
+    code = "".join(p.read_text(encoding="utf-8") for p in (root / "src" / "taxiq_money").glob("*.py"))
+    links = re.findall(r'link="(#/[^"]*)"', code)
+    assert links
+    for link in links:
+        parts = link[2:].split("/")
+        assert parts[0] in ("money", "about") or (parts[0] == "s" and len(parts) > 1 and parts[1] in ids), link
+
+
 def test_api_returns_plain_errors_never_python():
     assert "error" in api.call("nope", {})
     missing = api.call("card_minimum", {})

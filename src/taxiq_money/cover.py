@@ -360,7 +360,7 @@ def policy_return(yearly_premium: float, pay_years: float, payouts: list[dict], 
         else:
             a.facts.append(f"The 30-day free-look period ended on {deadline:%d %B %Y}.")
             a.step("Ask the insurer for the surrender value and the paid-up value in writing before you decide.")
-    a.step("Ask the seller for the life cover (sum assured) in writing. Compare it with what your family needs under My family depends on my income.", link="#/m/family", link_label="My family depends on my income")
+    a.step("Ask the seller for the life cover (sum assured) in writing. Compare it with what your family needs under My family depends on my income.", link="#/s/family", link_label="My family depends on my income")
     a.step("If someone told you this was an FD or a guaranteed scheme, complain to the insurer, then on Bima Bharosa.", link=BIMA_BHAROSA, link_label="Bima Bharosa")
     a.assumptions.append("Numbers come from the benefit illustration the seller must give you. Use the guaranteed column.")
     if tax_free:
