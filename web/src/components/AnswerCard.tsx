@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { day } from "../format";
 import type { Answer, Step, Tone } from "../types";
-import { Chart } from "./Chart";
+import { Chart, Columns } from "./Chart";
 import { Icon, type IconName } from "./Icon";
 import { useToast } from "./Layout";
 
@@ -11,6 +11,47 @@ const VERDICT: Record<Tone, { icon: IconName; label: string }> = {
   bad: { icon: "octagon", label: "Act now" },
   neutral: { icon: "info", label: "Your answer" },
 };
+
+/** The warning with its first sentence in bold. */
+function Warning({ text }: { text: string }) {
+  const at = text.indexOf(". ");
+  return (
+    <p className="warning" role="note"><Icon name="alert" size={18} />
+      <span>{at > 0 ? <><strong>{text.slice(0, at + 1)}</strong>{text.slice(at + 1)}</> : text}</span></p>
+  );
+}
+
+/** Save the plan as an .ics file. Phone and laptop calendars open it and add the reminders. */
+function saveCalendar(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: "taxiq-money-plan.ics" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A timeline of what is coming, with the amounts in a column and a button that saves the dates. */
+function Plan({ a, title }: { a: Answer; title: boolean }) {
+  const calendar = typeof a.data?.calendar === "string" ? a.data.calendar : "";
+  return (
+    <>
+      {title && a.plan_title && <h2>{a.plan_title}</h2>}
+      <ol className="plan">
+        {a.plan.map((p, i) => (
+          <li key={`${i}-${p.label}`}>
+            <span className="when">{p.label}</span>
+            <span className="what">{p.value}</span>
+            {p.note && <strong className="amount">{p.note}</strong>}
+          </li>
+        ))}
+      </ol>
+      {calendar && (
+        <button type="button" className="btn btn-quiet no-print" onClick={() => saveCalendar(calendar)}>
+          <Icon name="calendar" size={18} /> Add these dates to your calendar
+        </button>
+      )}
+    </>
+  );
+}
 
 function Linked({ href, children }: { href: string; children: ReactNode }) {
   return href.startsWith("#") || href.startsWith("tel:") ? <a href={href}>{children}</a> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
@@ -71,11 +112,14 @@ interface SummaryProps {
   onEdit?: () => void;
   /** Text on the button that goes back to the form. */
   editLabel?: string;
+  /** The details show under the card, so a titled plan goes there. */
+  split?: boolean;
 }
 
 /** The verdict, the headline and the key numbers: what sits beside the inputs. */
-export function AnswerSummary({ answer: a, compact = false, sample = false, onEdit, editLabel = "Change your numbers" }: SummaryProps) {
+export function AnswerSummary({ answer: a, compact = false, sample = false, onEdit, editLabel = "Change your numbers", split = false }: SummaryProps) {
   const v = VERDICT[a.tone] ?? VERDICT.neutral;
+  const planHere = a.plan.length > 0 && !(split && a.plan_title);
   return (
     <>
       {sample ? (
@@ -84,9 +128,9 @@ export function AnswerSummary({ answer: a, compact = false, sample = false, onEd
         <p className="verdict"><Icon name={v.icon} size={18} /><span>{v.label}</span></p>
       )}
       <p className="headline">{a.headline}</p>
-      {a.warning && !compact && (
-        <p className="warning" role="note"><Icon name="alert" size={18} /><span>{a.warning}</span></p>
-      )}
+      {a.subhead && !compact && <p className="subhead">{a.subhead}</p>}
+      {a.history && <Columns spec={a.history} />}
+      {a.warning && <Warning text={a.warning} />}
       {a.action && !sample && (
         <a className="btn btn-call" href={a.action.href}>
           <Icon name="phone" size={20} /> {a.action.label}
@@ -103,17 +147,8 @@ export function AnswerSummary({ answer: a, compact = false, sample = false, onEd
           ))}
         </dl>
       )}
-      {a.plan.length > 0 && (
-        <ol className="plan">
-          {a.plan.map((p) => (
-            <li key={p.label}>
-              <span className="when">{p.label}</span>
-              <span>{p.value}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {a.chart && !compact && <Chart spec={a.chart} />}
+      {planHere && (compact ? <ol className="plan">{a.plan.map((p, i) => <li key={`${i}-${p.label}`}><span className="when">{p.label}</span><span className="what">{p.value}</span></li>)}</ol> : <Plan a={a} title={false} />)}
+      {a.chart && !compact && !(split && a.history) && <Chart spec={a.chart} />}
       {a.assumptions.length > 0 && !compact && (
         <p className="based-on">
           <strong>Based on: </strong>
@@ -130,12 +165,20 @@ interface DetailProps {
   sample?: boolean;
   /** What the person entered, for the printed copy. */
   inputs?: [string, string][];
+  /** Show a titled plan here, not beside the inputs. */
+  split?: boolean;
 }
 
 /** Everything after the key numbers: the working, the steps, the letter and the sources. */
-export function AnswerDetails({ answer: a, sample = false, inputs }: DetailProps) {
+export function AnswerDetails({ answer: a, sample = false, inputs, split = false }: DetailProps) {
   return (
     <>
+      {split && ((a.plan_title && a.plan.length > 0) || (a.history && a.chart)) && (
+        <div className="detail-row">
+          {a.plan_title && a.plan.length > 0 && <section className="detail plan-block"><Plan a={a} title /></section>}
+          {a.history && a.chart && <section className="detail"><h2>{a.chart.title}</h2><Chart spec={a.chart} /></section>}
+        </div>
+      )}
       {a.steps.length > 0 && (
         <section className="detail steps">
           <h2>Do this</h2>

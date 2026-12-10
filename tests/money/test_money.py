@@ -436,7 +436,7 @@ def test_categories_for_common_payees():
 def test_statement_reading_csv_and_text():
     rows = spending.parse_statement(SAMPLE_STATEMENT)
     salary = [t for t in rows if t.credit and "SALARY" in t.desc]
-    assert len(rows) > 100 and len(salary) == 3 and salary[0].amount == 1_04_000
+    assert len(rows) > 500 and len(salary) == 12 and salary[0].amount == 1_30_000 and salary[-1].amount == 1_40_000
     pasted = spending.parse_statement("05/11/2026 NACH DR BAJAJ FINANCE 6,850.00 Dr 40,150.00\n07/11/2026 SALARY ACME 1,04,000.00 Cr 1,44,150.00")
     assert [(t.amount, t.credit, t.balance) for t in pasted] == [(6850, False, 40150), (104000, True, 144150)]
 
@@ -448,6 +448,36 @@ def test_spending_forecast_on_the_sample():
     assert any("Croma" in s.text for s in a.steps)  # the one-off is flagged by the isolation forest
 
 
+def test_safe_to_save_covers_a_costly_month():
+    a = spending.spending_forecast(SAMPLE_STATEMENT)
+    d = a.data
+    assert d["safe"] > 0 and d["safe"] % 500 == 0
+    # The SIP of ₹5,000 is already saved, and money is set aside for the costs that are coming.
+    assert d["safe"] <= d["income"] - d["high"] - 5_000 - d["set_aside"] < d["safe"] + 500
+    save = next(s for s in a.steps if s.link.startswith("#/s/invest"))
+    assert save.link == f"#/s/invest?monthly_amount={d['safe']}&years=10&step_up_pct=0" and save.link_label in save.text
+
+
+def test_coming_costs_from_a_year_of_statement():
+    a = spending.spending_forecast(SAMPLE_STATEMENT)
+    plan = " ".join(f"{p.label} {p.value}" for p in a.plan)
+    assert "April 2027 DPS School Fees, like April 2026" in plan  # paid in April 2026, so due again next April
+    assert "Star Health Insurance" in plan and "Diwali on 29 October" in plan
+    # Each cost is spread over the months until it is due: ₹42,000 in April is 5 months from December.
+    assert 42_000 / 5 < a.data["set_aside"] < 1_50_000 / 5
+    assert a.steps[0].text.startswith("Before payday: Bajaj Finance")  # the EMI at risk comes first
+    # The set-aside is high only until the April fees are paid; then safe to save rises.
+    by_month = a.data["set_aside_by_month"]
+    assert by_month[0] > 1.5 * by_month[6] and a.data["safe_later"] > a.data["safe"]
+    assert a.warning.startswith("Bajaj Finance, ₹6,850 on 5 Dec, may bounce") and "salary comes around day 7" in a.warning
+    assert a.plan_title and a.plan[1].note == "₹42,000" and a.plan[1].value == "DPS School Fees, like April 2026"
+    # The calendar: a payday reminder each month, each yearly cost, and a warning the day before the EMI.
+    ics = a.data["calendar"]
+    assert ics.startswith("BEGIN:VCALENDAR") and ics.count("BEGIN:VEVENT") == 12 + 5 + 1
+    assert "DTSTART;VALUE=DATE:20261207" in ics and "SUMMARY:Payday: move ₹20\\,900 to the set-aside account and ₹17\\,500 to savings" in ics
+    assert "SUMMARY:Due this month: DPS School Fees: about ₹42\\,000" in ics and "goes out tomorrow" in ics
+
+
 def test_isolation_forest_flags_the_odd_point():
     pts = [[1.0 + (i % 5) * 0.01, 0.5] for i in range(60)] + [[9.0, 0.5]]
     scores = spending._isolation_scores(pts)
@@ -456,7 +486,7 @@ def test_isolation_forest_flags_the_odd_point():
 
 def test_cash_flow_sees_the_emi_before_salary():
     a = spending.cash_flow(SAMPLE_STATEMENT)
-    assert 0.05 <= a.data["short_chance"] < 0.5
+    assert 0.2 <= a.data["short_chance"] < 0.95
     assert any("Bajaj Finance" in s.text for s in a.steps)
     safe = spending.cash_flow(SAMPLE_STATEMENT, balance_now=1_50_000)
     assert safe.data["short_chance"] == 0 and safe.tone == "neutral"
@@ -496,7 +526,7 @@ ROWS = """Txn Date,Description,Debit,Credit,Balance
 
 def test_spending_forecast_uses_the_part_month_and_says_so():
     a = spending.spending_forecast(ROWS)
-    assert "October and the first 14 days of November" in a.headline
+    assert "October and the first 14 days of November" in a.subhead
     assert a.data["months_used"] == 2
     assert 9_000 <= a.data["by_category"]["card"] <= 12_000  # both card bills count
     assert a.data["low"] <= a.data["total"] <= a.data["high"]

@@ -27,9 +27,9 @@ def main() -> None:
         for p in files:
             z.write(p, f"taxiq_money/{p.name}")
     sys.path.insert(0, str(ROOT / "src"))
-    from taxiq_money.api import EXAMPLE, call, model_cards
+    from taxiq_money.api import call, model_cards
 
-    tool, args = EXAMPLE
+    tool, args = "spending", {"statement": (ROOT / "web" / "src" / "sample-statement.csv").read_text(encoding="utf-8")}
     (OUT / "example.json").write_text(json.dumps({"tool": tool, "args": args, "answer": call(tool, args), "models": model_cards()}, ensure_ascii=False), encoding="utf-8")
     print(f"Packed {len(files)} files and the home-page example into {OUT.relative_to(ROOT)}")
 

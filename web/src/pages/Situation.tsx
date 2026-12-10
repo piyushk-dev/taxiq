@@ -7,7 +7,7 @@ import { useEngine } from "../engine";
 import { rangeFor } from "../ranges";
 import { useScamModel } from "../textModel";
 import { group, parse } from "../format";
-import { go } from "../router";
+import { go, routeValues } from "../router";
 import type { FieldSpec, Prefill, Situation as S, Tab } from "../situations";
 import { loadDraft, saveDraft, useMoneyFile, type Values } from "../store";
 import type { Answer, MoneyFile, Tone } from "../types";
@@ -48,6 +48,20 @@ function prefillValues(s: S, file: MoneyFile): { values: Values; filled: Set<str
     }
   }
   return { values, filled };
+}
+
+/** Values another answer passed in the link, such as the amount that is safe to save. */
+function linkedValues(s: S): Values {
+  const params = routeValues();
+  const values: Values = {};
+  for (const tab of s.tabs) {
+    for (const [name, spec] of Object.entries(tab.fields)) {
+      const v = params.get(name);
+      if (v == null || name in values) continue;
+      values[name] = spec.type === "money" && !Number.isNaN(Number(v)) ? group(Number(v)) : v;
+    }
+  }
+  return values;
 }
 
 function validate(tab: Tab, values: Values): Record<string, string> {
@@ -194,7 +208,7 @@ function ResultBar({ answer, sample, target }: { answer: Answer; sample: boolean
   return (
     <div className={`result-bar tone-${tone} no-print`}>
       <Icon name={TONE_ICON[tone]} size={20} />
-      <p><strong>{sample ? "Sample answer" : TONE_LABEL[tone]}.</strong> {answer.headline}</p>
+      <p><strong>{sample ? "Sample answer" : TONE_LABEL[tone]}.</strong> {typeof answer.data?.short === "string" ? answer.data.short : answer.headline}</p>
       <button type="button" className="btn btn-primary" onClick={() => target.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>See answer</button>
     </div>
   );
@@ -207,9 +221,10 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
   const tab = s.tabs[Math.min(tabIndex, s.tabs.length - 1)];
   const sample = useMemo(() => sampleValues(s), [s]);
   const prefill = useMemo(() => prefillValues(s, file), [s, file]);
-  const start = useMemo(() => ({ ...sample, ...prefill.values }), [sample, prefill]);
-  const [values, setValues] = useState<Values>(() => loadDraft(s.id) ?? start);
-  const [filled, setFilled] = useState<Set<string>>(() => (loadDraft(s.id) ? new Set() : new Set(prefill.filled)));
+  const linked = useMemo(() => linkedValues(s), [s]);
+  const start = useMemo(() => ({ ...sample, ...prefill.values, ...linked }), [sample, prefill, linked]);
+  const [values, setValues] = useState<Values>(() => (Object.keys(linked).length ? null : loadDraft(s.id)) ?? start);
+  const [filled, setFilled] = useState<Set<string>>(() => (loadDraft(s.id) && !Object.keys(linked).length ? new Set() : new Set(prefill.filled)));
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [more, setMore] = useState(false);
   const answerRef = useRef<HTMLDivElement>(null);
@@ -323,7 +338,7 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
         </div>
       )}
 
-      <div className="calc">
+      <div className={isSample && fields.some(([, f]) => f.type === "longtext") ? "calc answer-first" : "calc"}>
         <form ref={formRef} className="calc-inputs no-print" noValidate onSubmit={(e) => e.preventDefault()}>
           {tab.notice && (
             <p className="notice" role="note">
@@ -372,7 +387,7 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
               {sampleLeft.length > 0 && (
                 <p className="sample-left"><Icon name="info" size={18} /> Still sample numbers: {sampleLeft.map((n) => tab.fields[n].label.toLowerCase()).join(", ")}. Change them to yours.</p>
               )}
-              <AnswerSummary answer={answer} sample={isSample} onEdit={toForm}
+              <AnswerSummary answer={answer} sample={isSample} onEdit={toForm} split
                 editLabel={fields.some(([, f]) => f.type === "longtext") ? "Change what you pasted" : undefined} />
             </div>
           )}
@@ -385,7 +400,7 @@ export function Situation({ situation: s, tabIndex }: { situation: S; tabIndex: 
             <strong>{s.title}</strong>
             <span>TaxIQ, {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</span>
           </div>
-          <AnswerDetails answer={answer} sample={isSample} inputs={isSample ? undefined : entered(tab, values)} />
+          <AnswerDetails answer={answer} sample={isSample} inputs={isSample ? undefined : entered(tab, values)} split />
         </div>
       )}
       {answer && <ResultBar answer={answer} sample={isSample} target={answerRef} />}

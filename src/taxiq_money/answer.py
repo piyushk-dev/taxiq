@@ -122,9 +122,12 @@ class Answer:
     title: str
     headline: str
     tone: str = "neutral"  # good, warn, bad or neutral
+    subhead: str = ""  # one plain line under the headline, such as what the answer was worked out from
     figures: list[Line] = field(default_factory=list)
-    plan: list[Line] = field(default_factory=list)  # a timeline: label = when, value = what
+    plan: list[Line] = field(default_factory=list)  # a timeline: label = when, value = what, note = how much
+    plan_title: str = ""
     chart: dict | None = None
+    history: dict | None = None  # columns for past months and the forecast, shown under the headline
     working: list[Line] = field(default_factory=list)
     working_title: str = "How this is worked out"
     show_working: bool = False  # open the working when it is the main content
@@ -147,8 +150,8 @@ class Answer:
     def step(self, text: str, when: str = "", link: str = "", link_label: str = "") -> None:
         self.steps.append(Step(text, when, link, link_label))
 
-    def when(self, when: str, what: str) -> None:
-        self.plan.append(Line(when, what))
+    def when(self, when: str, what: str, amount: str = "") -> None:
+        self.plan.append(Line(when, what, amount))
 
     def source(self, label: str, url: str = "") -> None:
         self.sources.append({"label": label, "url": url})
@@ -161,6 +164,10 @@ class Answer:
     def bar_chart(self, title: str, bars: list[dict]) -> None:
         """bars: [{"label", "value", "note"}], drawn largest first as they are given."""
         self.chart = {"kind": "bars", "title": title, "bars": bars}
+
+    def columns(self, title: str, columns: list[dict]) -> None:
+        """columns: [{"label", "value"}], the last may add "low", "high" and "next": True for a forecast with its range."""
+        self.history = {"kind": "columns", "title": title, "columns": columns}
 
     def to_dict(self) -> dict:
         d = asdict(self)

@@ -80,7 +80,7 @@ const FD_RATE: FieldSpec = { type: "percent", label: "FD rate", value: "7", more
 const STATEMENT: FieldSpec = {
   type: "longtext", label: "Your bank statement", file: true, rows: 7,
   placeholder: "Date, description, withdrawal, deposit, balance",
-  help: "Download it from net banking as a CSV file, or copy the rows from the statement and paste them. Three months works best.",
+  help: "Download it from net banking as a CSV file, or copy the rows from the statement and paste them. A year works best: TaxIQ then finds the costs that come once a year, such as school fees.",
 };
 
 const DEBTS: FieldSpec = {
@@ -106,7 +106,7 @@ export const GROUPS: { title: string; situations: Situation[] }[] = [
     situations: [
       {
         id: "forecast", icon: "trend", title: "Where will my money go next month?",
-        lead: "Paste your bank statement. TaxIQ predicts next month's spending and warns you before your balance runs short.",
+        lead: "Paste your bank statement. TaxIQ predicts next month's spending, says how much is safe to save, and warns you before your balance runs short.",
         keywords: "statement spending budget forecast predict prediction expense next month balance cash flow bounce emi salary category subscription unusual model ai",
         tabs: [
           {

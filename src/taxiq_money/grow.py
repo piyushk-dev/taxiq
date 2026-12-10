@@ -156,7 +156,7 @@ def sip_answer(monthly_amount: float, years: float, shares_pct="auto", outlook: 
         a.changes.append(f"Raising the SIP by 10% each year: most likely {short_rupees(g.mid[-1])}.")
     a.assumptions += [MODEL, NO_TAX, ASSUMPTION]
     a.source(*NSE)
-    a.data = {"low": lo, "mid": mid, "high": hi, "invested": put, "loss_chance": loss, "shares_pct": shares}
+    a.data = {"short": f"Most likely {short_rupees(mid)} in {months_text(years * 12)}", "low": lo, "mid": mid, "high": hi, "invested": put, "loss_chance": loss, "shares_pct": shares}
     return a
 
 

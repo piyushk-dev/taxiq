@@ -64,7 +64,7 @@ export function Home() {
         <div className="hero-inner">
           <div className="hero-text">
             <h1>Forecast your spending, savings and investments</h1>
-            <p className="lead">Paste a bank statement or type a few numbers. TaxIQ's models predict next month's spending, your balance before payday, what a SIP can grow to, and whether a message is a scam.</p>
+            <p className="lead">Paste a bank statement. TaxIQ's models predict next month's spending, say how much is safe to save even in a costly month, and show what that can grow to. They also warn before your balance runs short and check messages for scams.</p>
             <div className="hero-actions">
               <a className="btn btn-primary btn-big" href="#/s/forecast">Forecast my spending</a>
               <a className="btn btn-quiet btn-big" href="#/s/invest">Forecast a SIP</a>
@@ -111,7 +111,7 @@ export function Home() {
           <div className="device" aria-hidden="true">
             <div className="device-screen">
               <span className="device-hole" />
-              <div className="device-bar"><Icon name="arrowLeft" size={16} /> What will my investments grow to?</div>
+              <div className="device-bar"><Icon name="arrowLeft" size={16} /> Where will my money go next month?</div>
               <div className="device-body">
                 {example ? <AnswerCard answer={example.answer} compact /> : <div className="answer skeleton" />}
               </div>
@@ -120,13 +120,13 @@ export function Home() {
           </div>
           <div className="showcase-text">
             <h2 id="showcase-title" className="section-title">Every forecast shows how sure it is</h2>
-            <p className="lead">₹10,000 a month for 15 years, raised 10% each year. This is what the investing model says.</p>
+            <p className="lead">A sample family's bank statement, 12 months. This is what the spending model says.</p>
             <ol className="gets">
-              <li><strong>The likely amount.</strong> Half of the simulated futures end above it and half below.</li>
-              <li><strong>A bad case and a good case.</strong> 1 in 10 futures end below the bad case, and 1 in 10 above the good case.</li>
-              <li><strong>The working.</strong> The years the model replayed, your mix, and the worst year in the data.</li>
+              <li><strong>Next month's likely spending, with a range.</strong> 8 in 10 months should fall inside it.</li>
+              <li><strong>A warning before a payment bounces.</strong> 1,000 simulated months show how often the money is not there.</li>
+              <li><strong>What is safe to save.</strong> After the costs that come once a year, such as school fees and Diwali.</li>
             </ol>
-            <a className="btn btn-primary" href="#/s/invest">Forecast your own SIP</a>
+            <a className="btn btn-primary" href="#/s/forecast">Forecast your spending</a>
           </div>
         </div>
       </section>

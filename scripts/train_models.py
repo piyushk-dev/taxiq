@@ -355,6 +355,15 @@ def next_month_rows(homes: list, rng: random.Random) -> list[tuple]:
     return rows
 
 
+def fit_trees(q: float, xs, ys):
+    """Gradient-boosted trees for one quantile of next month as a share of the weighted average."""
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    m = HistGradientBoostingRegressor(loss="quantile", quantile=q, max_iter=TREES, learning_rate=0.08, max_leaf_nodes=LEAVES,
+                                      min_samples_leaf=40, l2_regularization=1.0, early_stopping=False, random_state=SEED)
+    return m.fit(xs, ys)
+
+
 def export_trees(model) -> tuple[float, list]:
     """The fitted trees as plain lists, so the app can run them without scikit-learn."""
     trees = []
@@ -373,7 +382,6 @@ def export_trees(model) -> tuple[float, list]:
 
 def train_next_month() -> None:
     from households import household, month_list
-    from sklearn.ensemble import HistGradientBoostingRegressor
 
     from taxiq_money import next_month as nm
 
@@ -387,12 +395,7 @@ def train_next_month() -> None:
     x = np.array([r[4] for r in fit_rows])
     y = np.array([min(r[5] / r[6], 8.0) for r in fit_rows])
 
-    def fit(q: float, xs, ys):
-        m = HistGradientBoostingRegressor(loss="quantile", quantile=q, max_iter=TREES, learning_rate=0.08, max_leaf_nodes=LEAVES,
-                                          min_samples_leaf=40, l2_regularization=1.0, early_stopping=False, random_state=SEED)
-        return m.fit(xs, ys)
-
-    models = [fit(q, x, y) for q in nm.QUANTILES]
+    models = [fit_trees(q, x, y) for q in nm.QUANTILES]
 
     # Conformal calibration: on households the trees never saw, find the factor that stretches or
     # shrinks the range of the total around its middle so that 8 in 10 months fall inside it.

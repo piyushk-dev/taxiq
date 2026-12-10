@@ -39,12 +39,23 @@ export interface BarChart {
 
 export type ChartSpec = LineChart | BarChart;
 
+/** Past months as columns, then the forecast with its range. */
+export interface ColumnChart {
+  kind: "columns";
+  title: string;
+  columns: { label: string; value: number; low?: number; high?: number; next?: boolean }[];
+}
+
 export interface Answer {
   title: string;
   headline: string;
   tone: Tone;
+  /** One plain line under the headline. */
+  subhead?: string;
   figures: Line[];
   plan: Line[];
+  plan_title?: string;
+  history?: ColumnChart | null;
   chart: ChartSpec | null;
   working: Line[];
   working_title: string;

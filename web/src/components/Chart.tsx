@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { short } from "../format";
-import type { BarChart, ChartSpec, LineChart } from "../types";
+import type { BarChart, ChartSpec, ColumnChart, LineChart } from "../types";
 
 const W = 640;
 const H = 260;
@@ -27,6 +27,38 @@ function useUnit(ref: RefObject<SVGSVGElement | null>): number {
 
 export function Chart({ spec }: { spec: ChartSpec }) {
   return spec.kind === "bars" ? <Bars spec={spec} /> : <Lines spec={spec} />;
+}
+
+/** One column a month; the last is the forecast, with its likely range as a whisker. */
+export function Columns({ spec }: { spec: ColumnChart }) {
+  const max = niceMax(Math.max(...spec.columns.map((c) => c.high ?? c.value), 1));
+  const pc = (v: number) => `${(v / max) * 100}%`;
+  const next = spec.columns.find((c) => c.next);
+  const label = spec.columns.map((c) => `${c.label} ${short(c.value)}`).join(", ");
+  return (
+    <figure className="chart columns">
+      <figcaption>{spec.title}</figcaption>
+      <div className="cols" role="img" aria-label={`${spec.title}: ${label}`}>
+        {spec.columns.map((c, i) => (
+          <div key={i} className={c.next ? "col next" : "col"} title={`${c.label}: ${short(c.value)}`}>
+            <div className="col-plot">
+              <i style={{ height: pc(c.value) }} />
+              {c.high != null && c.low != null && <span className="whisker" style={{ bottom: pc(c.low), height: pc(c.high - c.low) }} />}
+            </div>
+            <span className="col-label">{c.label}</span>
+          </div>
+        ))}
+      </div>
+      {next && (
+        <div className="chart-foot">
+          <span className="legend">
+            <span><i className="key past" aria-hidden="true" />Past months</span>
+            <span><i className="key" aria-hidden="true" />Next month: {short(next.value)}, with its likely range</span>
+          </span>
+        </div>
+      )}
+    </figure>
+  );
 }
 
 /** Bars for a breakdown, largest first, as the engine orders them. */

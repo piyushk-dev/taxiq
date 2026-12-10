@@ -240,7 +240,7 @@ FILLER = {"of", "and", "for", "transfer", "trf", "tfr", "debit", "credit", "debi
           "auto", "sent", "refund", "premium", "pd"}
 CARD_BANKS = {"hdfc", "sbi", "sbicard", "icici", "axis", "kotak", "amex", "citi", "rbl", "idfc", "indusind", "yes", "onecard",
               "bob", "au", "hsbc"}
-ACRONYMS = {"hdfc": "HDFC", "sbi": "SBI", "sbicard": "SBI", "icici": "ICICI", "lic": "LIC", "atm": "ATM", "rbl": "RBL",
+ACRONYMS = {"hdfc": "HDFC", "sbi": "SBI", "sbicard": "SBI", "icici": "ICICI", "lic": "LIC", "dps": "DPS", "atm": "ATM", "rbl": "RBL",
             "idfc": "IDFC", "bob": "BOB", "au": "AU", "hsbc": "HSBC", "bsnl": "BSNL", "irctc": "IRCTC", "bescom": "BESCOM",
             "msedcl": "MSEDCL", "bse": "BSE", "nse": "NSE", "mf": "MF", "sip": "SIP", "amex": "Amex", "indusind": "IndusInd",
             "onecard": "OneCard", "yes": "Yes Bank", "iocl": "IOCL", "bpcl": "BPCL", "hpcl": "HPCL"}
@@ -430,6 +430,8 @@ def _used(r: Read) -> list[tuple[int, int]]:
 
 
 def _months_text(r: Read, used: list[tuple[int, int]]) -> str:
+    if len(used) > 4:
+        return f"{len(used)} months, {_month_name(used[0])} {used[0][0]} to {r.end.day} {_month_name(_month(r.end))} {r.end.year}"
     out = []
     for m in used:
         got, length = r.cover[m]
@@ -456,6 +458,88 @@ def _why(cat: str, change: float, x: list[float] | None) -> str:
     if change < 0 and last > 1.3:
         return "it was high last month, and a busy month is often followed by a quieter one"
     return ""
+
+
+# Costs that come once a year. A payment in these categories is expected again a year later.
+YEARLY = {"education": "School fees", "insurance": "Insurance premium"}
+FESTIVE = ("shopping", "people", "food", "travel", "other")  # where Diwali spending goes
+AHEAD = 12  # months the plan looks ahead
+
+
+def _plus(m: tuple[int, int], k: int) -> tuple[int, int]:
+    return m[0] + (m[1] - 1 + k) // 12, (m[1] - 1 + k) % 12 + 1
+
+
+def _last_diwali_extra(r: Read) -> tuple[int, float] | None:
+    """What the last Diwali in the statement cost above a usual month: the 3 weeks before it and 10 days after."""
+    for y in sorted(nm.DIWALI, reverse=True):
+        day = dt.date(y, *nm.DIWALI[y])
+        start, end = day - dt.timedelta(days=nm.FESTIVAL_DAYS - 1), day + dt.timedelta(days=10)
+        if r.start <= start and end <= r.end:
+            usual = [m for m in r.full if not nm.festival(*m)]
+            if len(usual) < 3:
+                return None
+            daily = statistics.median(sum(t.amount for t in r.debits if t.category in FESTIVE and id(t) not in r.repeat_ids and _month(t.date) == m)
+                                      / r.cover[m][1] for m in usual)
+            spent = sum(t.amount for t in r.debits if t.category in FESTIVE and id(t) not in r.repeat_ids and start <= t.date <= end)
+            return y, max(0.0, spent - daily * ((end - start).days + 1))
+    return None
+
+
+def coming_costs(r: Read, target: tuple[int, int], model_festival) -> list[tuple[tuple[int, int], str, float]]:
+    """Big costs in the 12 months from `target`: (month, what, amount). Yearly payments come back a year later;
+    Diwali costs what the last one did, or what the model expects when the statement does not show one."""
+    window = [_plus(target, k) for k in range(AHEAD)]
+    found: dict[tuple, float] = defaultdict(float)
+    for t in r.debits:
+        due = (t.date.year + 1, t.date.month)
+        if t.category in YEARLY and id(t) not in r.repeat_ids and due in window:
+            name = _nice(_name(t, 3))
+            said = any(w in name.lower() for w in ("fee", "school", "college", "insurance", "premium"))
+            found[(due, name if said else f"{YEARLY[t.category]}, {name}", f"like {_month_name(_month(t.date))} {t.date.year}")] += t.amount
+    items = [(due, f"{what}: about {about_rupees(amount)}, {like}", amount) for (due, what, like), amount in found.items()]
+    for y in sorted(nm.DIWALI):
+        months = [m for m in window if m[0] == y and nm.festival(*m) > 0]
+        if months:
+            last = _last_diwali_extra(r)
+            amount, like = (last[1], f"like Diwali {last[0]}") if last else (model_festival(months[-1]), "what the model expects")
+            if amount >= 1000:
+                day = dt.date(y, *nm.DIWALI[y])
+                items.append((months[0], f"Diwali on {day.day} {day.strftime('%B')}: about {about_rupees(amount)} more than a usual month, {like}", amount))
+            break
+    return sorted(items)
+
+
+def _ics(text: str) -> str:
+    return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def plan_calendar(target: tuple[int, int], pay_day: int, set_aside: list[float], safe: list[int],
+                  coming: list, risk: dict | None) -> str:
+    """An .ics file: what to move on each payday, each yearly cost in its month, and the payment at risk."""
+    stamp = f"{target[0]}{target[1]:02d}01T000000Z"
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TaxIQ//Money plan//EN", "CALSCALE:GREGORIAN"]
+
+    def event(uid: str, day: dt.date, summary: str, remind_days: int = 0) -> None:
+        lines.extend(["BEGIN:VEVENT", f"UID:{uid}-{day:%Y%m%d}@taxiq", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{day:%Y%m%d}",
+                      f"DTEND;VALUE=DATE:{day + dt.timedelta(days=1):%Y%m%d}", f"SUMMARY:{_ics(summary)}"])
+        if remind_days:
+            lines.extend(["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics(summary)}", f"TRIGGER:-P{remind_days}D", "END:VALARM"])
+        lines.append("END:VEVENT")
+
+    for k, amount in enumerate(set_aside):
+        y, m = _plus(target, k)
+        moves = [f"{rupees(math.ceil(amount / 100) * 100)} to the set-aside account"] if amount else []
+        moves += [f"{rupees(safe[k])} to savings"] if k < len(safe) and safe[k] else []
+        if moves:
+            event("payday", dt.date(y, m, min(max(pay_day, 1), 28)), "Payday: move " + " and ".join(moves))
+    for due, what, _ in coming:
+        event("due", dt.date(due[0], due[1], 1), f"Due this month: {what.split(', like')[0]}", remind_days=7)
+    if risk and risk.get("date"):
+        day = dt.date.fromisoformat(risk["date"]) - dt.timedelta(days=1)
+        event("risk", day, f"Keep {rupees(risk['keep'])} more in the account: {risk['name']} of {rupees(risk['amount'])} goes out tomorrow")
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"
 
 
 def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
@@ -504,6 +588,8 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
             if x[nm.NAMES.index("festival")] > 0:  # what the festival adds: the same forecast with no festival
                 x[nm.NAMES.index("festival")] = 0.0
                 festival_extra += max(0.0, guess - base * nm.predict(x)[1])
+        if c in NOT_SPENT:  # savings: only what goes in every month, such as a SIP. An FD booked once is not expected again.
+            guess = base = 0.0
         forecast[c] = fixed_of[c] + guess
         plain[c] = fixed_of[c] + base
         usual[c] = fixed_of[c] + statistics.mean(grid[c])
@@ -529,10 +615,33 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     else:
         income, income_note = 0.0, ""
     saved = sum(forecast[c] for c in cats if c in NOT_SPENT)
-    left = income - total - saved if income else None
+
+    def model_festival(month: tuple[int, int]) -> float:  # what the model adds for Diwali in that month
+        extra = 0.0
+        for c in learnt:
+            base = nm.weighted(grid[c])
+            if base > 0:
+                x = nm.features(c, grid[c], used, month, surge)
+                with_it = nm.predict(x)[1]
+                x[nm.NAMES.index("festival")] = 0.0
+                extra += max(0.0, base * (with_it - nm.predict(x)[1]))
+        return extra
+    coming = coming_costs(r, target, model_festival)
+    # Set aside: each cost spread over the months until it falls due, counting next month.
+    # Month k from now: a cost not yet paid is spread over the months until it is due; once paid, over the 12 months to the next one.
+    ahead = [(12 * (due[0] - target[0]) + due[1] - target[1] + 1, amount) for due, _, amount in coming]
+    by_month = [sum(amount / n if k < n else amount / 12 for n, amount in ahead) for k in range(AHEAD)]
+    set_aside = by_month[0]
+    drop = next((k for k in range(1, AHEAD) if by_month[k] <= 0.75 * set_aside), None)
+    left = income - total - saved - set_aside if income else None
+    # Safe to save: what is left even if spending reaches the top of the range, after setting aside, in steps of ₹500.
+    safe = math.floor(max(0.0, income - high - saved - set_aside) / 500) * 500 if income else 0
+    safe_later = math.floor(max(0.0, income - high - saved - by_month[drop]) / 500) * 500 if income and drop else 0
+    safe_by_month = [math.floor(max(0.0, income - high - saved - v) / 500) * 500 if income else 0 for v in by_month]
     used_text = _months_text(r, used)
 
-    a = Answer("Spending forecast", f"Next month you will likely spend about {about_rupees(total)}. Worked out from {used_text}.")
+    a = Answer("Spending forecast", f"Next month you will likely spend about {about_rupees(total)}.")
+    a.subhead = f"Worked out from {used_text}."
     if left is not None and left < 0:
         a.tone = "bad"
     elif left is not None and left < 0.1 * income:
@@ -540,13 +649,58 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     N = nm._model().EVAL
     a.figure("Likely range", f"{short_rupees(math.floor(low / 100) * 100)} to {short_rupees(math.ceil(high / 100) * 100)}",
              "8 in 10 months should fall in this range" + (": only 1 month to learn from" if len(used) == 1 else ""))
+    if coming:
+        note = f"for {len(coming)} big {'cost' if len(coming) == 1 else 'costs'} in the next 12 months"
+        if drop:
+            soon = sum(amount for n, amount in ahead if n <= drop)
+            note += (f". {short_rupees(soon)} is due by {_month_name(_plus(target, drop - 1))}, then it falls to "
+                     f"{short_rupees(math.ceil(by_month[drop] / 100) * 100)}")
+        a.figure("Set aside for what is coming", f"{rupees(math.ceil(set_aside / 100) * 100)} a month", note)
+        a.plan_title = "Big costs in the next 12 months"
+        for due, what, _ in coming:
+            m = re.search(r": about (₹\d[\d,]*\d)( more than a usual month)?", what)
+            shown = what.replace(m.group(0), ", extra spending" if m.group(2) else "") if m else what
+            a.when(f"{_month_name(due)} {due[0]}", shown, (m.group(1) + (" extra" if m.group(2) else "")) if m else "")
+    risk = None
+    try:
+        cf = cash_flow(statement)
+        risk = cf.data.get("risk") if cf.data.get("short_chance", 0) >= 0.2 else None
+    except ValueError:
+        cf = None
     if income:
-        a.figure("Money in a month", rupees(income), income_note)
-        a.figure("Likely left over", rupees(left), f"after {short_rupees(saved)} into savings and investments" if saved else "")
+        if safe:
+            a.figure("Safe to save", f"{rupees(safe)} a month", ("after the set-aside, " if coming else "")
+                     + f"even if you spend {short_rupees(math.ceil(high / 100) * 100)}"
+                     + (f". About {short_rupees(safe_later)} from {_month_name(_plus(target, drop))}" if safe_later > safe else ""))
+        else:
+            a.figure("Likely left over", rupees(left), f"from {rupees(income)} coming in" + (", after setting aside" if coming else "")
+                     + (f" and {short_rupees(saved)} into savings" if saved else ""))
+    if risk:
+        a.warning = (f"{risk['name']}, {rupees(risk['amount'])} on {risk['day']}, may bounce. The money is not there in "
+                     f"{round(risk['chance'] * 100)}% of simulated months" + (f": your salary comes around day {risk['pay_day']}." if risk["pay_day"] else "."))
     order = sorted(cats, key=lambda c: -forecast[c])
-    a.bar_chart("Next month by category", [
-        {"label": LABELS[c], "value": round(forecast[c]), "note": "repeats every month" if fixed_of[c] and abs(forecast[c] - fixed_of[c]) < 1 else ""}
-        for c in order if forecast[c] >= 1])
+    if len(used) >= 3:
+        past = [sum(grid[c][i] + fixed_of[c] for c in spend_cats) for i in range(len(used))]
+        a.columns("Spending each month, and next month", [
+            *({"label": dt.date(y, m, 1).strftime("%b"), "value": round(v)} for (y, m), v in zip(used, past)),
+            {"label": dt.date(*target, 1).strftime("%b"), "value": round(total / 100) * 100, "low": round(low / 100) * 100, "high": round(high / 100) * 100, "next": True}])
+    bars = [{"label": LABELS[c], "value": round(forecast[c]), "note": "repeats every month" if fixed_of[c] and abs(forecast[c] - fixed_of[c]) < 1 else ""}
+            for c in order if forecast[c] >= 1]
+    if len(bars) > 7:
+        bars = bars[:6] + [{"label": "Everything else", "value": sum(b["value"] for b in bars[6:]), "note": f"{len(bars) - 6} more categories"}]
+    a.bar_chart("Next month by category", bars)
+    if risk and cf.steps:
+        a.step(f"Before payday: {cf.steps[0].text}", link="#/s/forecast/1", link_label="See your balance day by day")
+        a.steps[-1].text += " See your balance day by day."
+        a.tone = "warn" if a.tone == "neutral" else a.tone
+    if coming:
+        a.step(f"Each payday, put {rupees(math.ceil(set_aside / 100) * 100)} in a separate account or a recurring deposit, for "
+               + _join(list(dict.fromkeys(what.split(":")[0].split(" on ")[0] for _, what, _ in coming))) + ".")
+    if safe:
+        a.step(f"Move {rupees(safe)} to savings on payday, before you spend it. See what it can grow to.",
+               link=f"#/s/invest?monthly_amount={safe}&years=10&step_up_pct=0", link_label="See what it can grow to")
+    elif left is not None and left > 0:
+        a.step(f"Keep the {rupees(left)} that is likely left over in your account: a costly month could use all of it.")
 
     a.working_title = "How the forecast is worked out"
     a.work("Payments read", str(len(r.debits)), f"{_day(r.start)} to {_day(r.end)}; used: {used_text}")
@@ -557,6 +711,15 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
     part = any(r.cover[m][0] < 25 for m in used)
     a.work("Weighted average of your months", rupees(plain_total), "newest month counting most"
            + ("; a part month is scaled up to a whole month" if part else ""))
+    if income:
+        a.work("Money in a month", rupees(income), income_note)
+        if coming:
+            a.work("Set aside", rupees(set_aside), "each cost divided by the months until it is due, counting next month")
+        if safe:
+            a.work("Safe to save", rupees(safe), f"{rupees(income)} in, less {short_rupees(math.ceil(high / 100) * 100)} at the top of the range"
+                   + (f", {short_rupees(saved)} already saved" if saved else "") + (" and the set-aside" if coming else "") + ", rounded down to ₹500")
+            if left > safe:
+                a.work("Left in a usual month", rupees(left - safe), "after saving: it covers a month that costs more than usual")
     a.work("Method", "gradient-boosted trees", f"{N['trees']} trees per quantile, trained on {N['households']:,} generated Indian households. "
            "Repeating payments carry over at their usual amount")
 
@@ -578,7 +741,7 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
             if now > 1.4 * was and now - was > 2000:
                 a.facts.append(f"{LABELS[c]} went up from about {rupees(was)} to {rupees(now)} in {_month_name(last)}.")
     if left is not None and left < 0:
-        a.warning = f"At this rate you spend {short_rupees(-left)} more than comes in each month."
+        a.warning = (a.warning + " " if a.warning else "") + f"At this rate you spend {short_rupees(-left)} more than comes in each month."
     moved = sorted(((forecast[c] - plain[c], c) for c in learnt if abs(forecast[c] - plain[c]) >= max(1000.0, 0.1 * plain[c])),
                    key=lambda dc: -abs(dc[0]))
     for d, c in reversed(moved[:3]):
@@ -589,17 +752,19 @@ def spending_forecast(statement: str, monthly_income: float = 0) -> Answer:
         d = dt.date(target[0], *nm.DIWALI[target[0]])
         a.facts.insert(0, f"Diwali is on {d.day} {d.strftime('%B')}. The model expects about {rupees(festival_extra)} more for the festival, "
                           "mostly shopping, gifts and eating out.")
-    a.facts.append(f"In tests on {N['test_households']} households it had not seen, the model's forecast of spending, without rent, EMIs and SIPs, was off by "
-                   f"{_pc(N['model_error'])} on average, against {_pc(N['average_error'])} for a weighted average of past months. "
-                   f"{_pc(N['range_inside'])} of months fell inside its range.")
+    a.facts = a.facts[:3]
+    a.work("Tested on", f"{N['test_households']} households", f"it had not seen: off by {_pc(N['model_error'])} on average, against "
+           f"{_pc(N['average_error'])} for a weighted average; {_pc(N['range_inside'])} of months inside its range")
     M = _model()
-    a.facts.append(f"The model that sorts payments was right on {_pc(M.EVAL['seen_accuracy'])} of new descriptions from shops it knows, "
-                   f"and {_pc(M.EVAL['unseen_accuracy'])} from shops it had never seen. A payment it was unsure of may be in the wrong category.")
-    a.facts.append("Unusual payments are found by an isolation forest. It flags payments that stand apart from the rest of their category by size.")
+    a.work("Payment sorting", _pc(M.EVAL["seen_accuracy"]), f"right on new descriptions from shops it knows, {_pc(M.EVAL['unseen_accuracy'])} "
+           "from shops it has never seen")
+    a.work("Unusual payments", "isolation forest", "flags payments that stand apart from the rest of their category by size")
     a.assumptions.append("The forecast model learnt from generated households built on Indian spending patterns, not from real statements. "
                          "One-off costs such as a wedding or a hospital bill are not predicted.")
     a.assumptions.append("Money moved to your own savings or investments is shown, but not counted as spending.")
-    a.data = {"total": total, "low": low, "high": high, "plain": plain_total, "income": income, "repeats": len(r.repeats),
+    a.data = {"short": f"{about_rupees(total)} likely next month", "total": total, "low": low, "high": high, "plain": plain_total, "income": income, "safe": safe, "set_aside": set_aside, "set_aside_by_month": by_month, "calendar": plan_calendar(
+                  target, max(r.income, key=lambda x: x[1])[2] if r.income else 1, by_month if coming else [], safe_by_month, coming, risk)
+              if coming or risk else "", "safe_later": safe_later, "risk": risk, "coming": [(f"{d[0]}-{d[1]:02d}", w, a) for d, w, a in coming], "repeats": len(r.repeats),
               "by_category": {c: forecast[c] for c in cats}, "read": len(r.txns), "months_used": len(used), "festival": festival_extra}
     return a
 
@@ -713,8 +878,12 @@ def cash_flow(statement: str, balance_now: float | None = None, days_ahead: floa
             before = quantile(cols[i - 1], 0.1) if i > 0 else bal0
             more = max(500.0, amount + keep_minimum - before)
             a.chart["mark"] = {"x": i + 1, "label": _payee(key)}
+            pay_day = max(r.income, key=lambda x: x[1])[2] if r.income else 0
+            late = f" Your salary comes around day {pay_day}, after it." if pay_day > d.day else ""
             a.step(f"{_payee(key)} of {rupees(amount)} goes out on {_day(d)}. In {round(n / SIMULATIONS * 100)}% of simulated months "
-                   f"the money is not there. To be safe in 9 of 10 months, keep about {rupees(math.ceil(more / 500) * 500)} more in the account before then.")
+                   f"the money is not there.{late} To be safe in 9 of 10 months, keep about {rupees(math.ceil(more / 500) * 500)} more in the account before then.")
+            risk = {"name": _payee(key), "amount": amount, "day": _day(d), "date": d.isoformat(), "chance": n / SIMULATIONS,
+                    "pay_day": pay_day if late else 0, "keep": math.ceil(more / 500) * 500}
             a.facts.append(BOUNCE)
     if low_mid < keep_minimum + 10_000:
         a.step(f"Your balance gets thin around {_day(dates[worst_day])}. Move big one-off purchases to after your salary.")
@@ -729,5 +898,5 @@ def cash_flow(statement: str, balance_now: float | None = None, days_ahead: floa
     a.work("Simulated months", f"{SIMULATIONS:,}", "each day's spending comes from a real week of your statement, drawn at random")
     a.assumptions.append("Repeating payments and salary arrive on their usual day. Day-to-day spending looks like the weeks in your statement.")
     a.assumptions.append("Card bills vary, so TaxIQ uses their average, newest month counting most, on their usual day.")
-    a.data = {"short_chance": short, "lowest_mid": low_mid, "lowest_bad": low_bad, "start_balance": bal0, "days": days}
+    a.data = {"short": f"{round(short * 100)}% chance of going below {floor}", "risk": risk if short_at and max(short_at.values()) / SIMULATIONS >= 0.05 else None, "short_chance": short, "lowest_mid": low_mid, "lowest_bad": low_bad, "start_balance": bal0, "days": days}
     return a

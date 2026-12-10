@@ -39,6 +39,8 @@ SUMMER_BILLS = {4: 1.15, 5: 1.35, 6: 1.3, 7: 1.1}
 HOLIDAY_TRAVEL = {5: 1.4, 6: 1.3, 12: 1.15}
 FEES = {4: 0.5, 7: 0.25, 10: 0.25}
 ON_CARD = ("food", "shopping", "travel", "other")
+CARD_CHANCE = 0.6  # share of households that pay part of their spending by credit card
+FEES_CHANCE = 0.45  # share of households that pay school fees
 
 
 def month_list() -> list[tuple[int, int]]:
@@ -56,10 +58,10 @@ def household(rng: random.Random) -> list[dict[str, float]]:
     level = {c: income * s * math.exp(rng.gauss(0, 0.35)) for c, s in SHARE.items()}
     if rng.random() < 0.3:
         level["fuel"] = 0.0  # no vehicle
-    fees = income * rng.uniform(0.4, 1.2) if rng.random() < 0.45 else 0.0  # a year of school fees
+    fees = income * rng.uniform(0.4, 1.2) if rng.random() < FEES_CHANCE else 0.0  # a year of school fees
     premium_month = rng.choice([1, 2, 3] * 3 + list(range(4, 13))) if rng.random() < 0.6 else 0
     premium = income * rng.uniform(0.2, 0.8)
-    card = rng.uniform(0.3, 0.7) if rng.random() < 0.6 else 0.0
+    card = rng.uniform(0.3, 0.7) if rng.random() < CARD_CHANCE else 0.0
     weddings = {}
     for year in range(START[0], START[0] + MONTHS // 12 + 1):
         if rng.random() < 0.15:
